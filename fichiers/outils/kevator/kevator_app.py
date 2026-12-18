@@ -33,6 +33,9 @@ OPTIONS = [
      "Bloc « Équipe première » : la tactique et les titulaires du club sur un terrain, l'effectif en 2e onglet."),
     ("kevator_manager_trophees", "Fiche manager : palmarès en premier",
      "Vue d'ensemble d'un manager : ses jalons de carrière (titres, récompenses) en haut, en grand."),
+    ("kevator_palmares", "Palmarès : trophées et récompenses",
+     "Page des jalons : bandeau Palmarès (titres, récompenses), badge trophée doré ou médaille sur chaque ligne ; "
+     "le tout aussi sur ma page Historique."),
 ]
 
 FOND, CARTE, TEXTE, GRIS, ACCENT = "#1b1530", "#261d42", "#f2eefc", "#a79cc7", "#8b5cf6"

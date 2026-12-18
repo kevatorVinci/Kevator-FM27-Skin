@@ -10,6 +10,7 @@ Chaque ajout s'active ou se retire avec une case à cocher, dans une petite fen�
 | Vacances : le prochain adversaire | Écran des vacances / du traitement : meilleur buteur, passeur, note moyenne et forme du prochain adversaire |
 | Page club : compo type d'abord | Bloc « Équipe première » : tactique et titulaires sur un terrain, l'effectif en 2e onglet |
 | Fiche manager : palmarès en premier | Vue d'ensemble d'un manager : jalons de carrière (titres, récompenses) en haut |
+| Palmarès : trophées et récompenses | Page des jalons et ma page Historique : bandeau Palmarès, badge trophée / médaille sur chaque titre et récompense |
 
 ## Il faut
 
