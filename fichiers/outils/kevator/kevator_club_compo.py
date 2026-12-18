@@ -15,6 +15,10 @@ d'équipe de FM (bloc #Frame-panel de TeamReportExpectedTacticsBlock_12x6, team.
 leur poste, aussi pour les autres clubs ; team.BestXI restait vide), couché (gardien à gauche) comme le onze de
 légende de club_vue_ensemble, dans une boîte de HAUTEUR_TERRAIN px qui coupe ce qui dépasse.
 
+v4 (2026-12-18, v3 vue en jeu : maillots sur le terrain mais posé sur « À propos » ; « mets la tête des joueurs,
+leur nom en bas, que je puisse cliquer ; prends plus de place ») : bloc « composition probable » de FM (aperçu de saison),
+500 px ; chaque joueur = sa photo (cliquable) et son nom (cliquable) dessous.
+
 v3 (2026-12-18, v2 vue en jeu : « on ne voit toujours pas le 11 de base » ; le onze attendu dépend des rapports des
 recruteurs) : tuile tactique entière de FM (TacticsInPossessionTile_Phone_4x4, instance du modèle) : elle attend team et
 tactic, que la page club fournit déjà (la liste de l'effectif lit tactic.SquadPlayers) ; terrain, titulaires à leur poste,
@@ -32,22 +36,26 @@ import notes_au_lieu_des_libelles as nb  # noqa: E402
 import sauvegarde_originaux as backup  # noqa: E402
 import hierarchie_pyramide as hp  # noqa: E402
 from hierarchie_pyramide import typ  # noqa: E402
-from club_histoire import Originale, copier  # noqa: E402
+from club_histoire import Originale, Source, copier  # noqa: E402
 from langue import texte as L  # noqa: E402
 
 # =====================================================================================================
 #  RÉGLAGES
 # =====================================================================================================
-HAUTEUR_TERRAIN = 360   # px du terrain de la compo type (v1 : 400, v2 : 300)
+HAUTEUR_TERRAIN = 500   # px de la compo type (v1 : 400, v2 : 300, v3 : 360 : débordait sur « À propos »)
 ONGLETS = (L("Compo type", "Usual XI"), L("Effectif", "Squad"))
 # =====================================================================================================
 
 MODELE = "ClubSiteBlock"
 BLOC = "FirstTeam"
 SOURCE_ONGLETS = "TeamReportExpectedFormationBlock_8x8"
-# v3 : tuile tactique de FM (modèle entier) : la tactique du club et ses titulaires (tactic.tacticalpositions)
-TUILE_TACTIQUE = ("TacticsInPossessionTile_Phone_4x4", "ace69e59062e5684cabbb3dffd7ef6fc")
-VERSION = 3
+# v4 : bloc « composition probable » de l'aperçu de saison (team.projectedlineup : terrain + formation, style, pressing,
+# âge moyen) ; ses joueurs (MARQUEUR) réécrits : photo cliquable + nom cliquable dessous
+TUILE_TACTIQUE = ("SeasonPreview_TeamPredictedLineupBlock", "bf14a27f206d0b84c839e351fd62dc2f")
+MARQUEUR = "_data_display-overview-pitch-indicator-large-teamlineup"   # joueur du terrain (aperçu de saison seulement)
+SOURCE_PHOTO = "PlayerIndicatorBestXICard"   # BindingRemapper person + modèle thumbnails-alt-person-picture
+PHOTO = 46   # px
+VERSION = 4
 PREFIXE = "UIPickerKevatorCompo"
 MARQUE = f"{PREFIXE}-v{VERSION}"
 MARKER = os.path.join(backup.BACKUP_DIR, "kevator_club_compo.actif")
@@ -153,6 +161,37 @@ def construire(t):
     return tg, f"onglets « {ONGLETS[0]} » (tactique du club, {HAUTEUR_TERRAIN} px) | « {ONGLETS[1]} » (v{VERSION})"
 
 
+def construire_marqueur(modele, t):
+    """joueur du terrain de la composition probable : photo cliquable à la place du maillot, nom dessous"""
+    maillot = next((r for r in t.walk() if typ(t, r) == "FMTacticsShirt"), None)
+    lien = next((r for r in t.walk() if typ(t, r) == "NavigableLink"), None)
+    s = Source(SOURCE_PHOTO)
+    remap = s.t and next((r for r in s.t.walk() if typ(s.t, r) == "BindingRemapper" and any(
+        (m.get("to") or {}).get("m_path") == "position.BestPlayer" for m in s.t.sd(r).get("Mappings") or [])), None)
+    if None in (maillot, lien, remap):
+        return ["joueur du terrain : maillot / lien / photo de FM introuvables (le jeu a changé ?)"]
+    rangee = t.parent[maillot]
+    for k in list(t.children(rangee)):   # écusson du club (isTeamSpecific) et maillot : remplacés par la photo
+        t.remove(k)
+    l = t.clone_shallow(lien, rangee)
+    t.elem(l)["m_Classes"], t.elem(l)["m_RuleIndex"] = [], -1
+    t.sd(l)["name"], t.sd(l)["name_UxmlAttributeFlags"] = f"{PREFIXE}Joueur-v{VERSION_JOUEUR}", 1
+    t.styles.style(t, l, {"width": PHOTO, "height": PHOTO, "border-radius": PHOTO / 2, "overflow": "hidden",
+                          "background-color": (0, 0, 0, 0.35), "margin-bottom": 2})
+    r = copier(t, s, remap, l)
+    t.sd(r)["Mappings"] = [dict(m, to={"m_path": "position.Player"}) for m in t.sd(r)["Mappings"]]
+    t.styles.style(t, r, {"width": PHOTO, "height": PHOTO})
+    for k in t.walk(r):
+        if k != r and t.elem(k).get("m_TemplateAlias"):
+            t.styles.style(t, k, {"width": PHOTO, "height": PHOTO})
+    return [f"joueur du terrain : photo {PHOTO} px cliquable + nom"]
+
+
+VERSION_JOUEUR = 1
+JOUEUR = kc.Option("kevator_club_compo_joueur", "compo type (photos)", [MARQUEUR], f"{PREFIXE}Joueur",
+                   VERSION_JOUEUR, construire_marqueur)
+
+
 def ecrire(o):
     bundle, obj, tt, t = o
     t.finish()
@@ -163,6 +202,10 @@ def ecrire(o):
 
 
 def cmd_appliquer():
+    if JOUEUR.appliquer() != 0:
+        return 1
+    if os.path.exists(JOUEUR.marker):
+        os.remove(JOUEUR.marker)   # un seul marqueur : celui de cette option
     o = hp.ouvrir(MODELE)
     if o is None:
         print(f"{MODELE} introuvable, rien fait")
@@ -187,6 +230,7 @@ def cmd_appliquer():
 def cmd_retirer():
     if os.path.exists(MARKER) and not nb.DRY_RUN:
         os.remove(MARKER)
+    JOUEUR.retirer()
     o = hp.ouvrir(MODELE)
     if o is None or not defaire(o[3]):
         print("compo type : rien à retirer")
@@ -197,6 +241,7 @@ def cmd_retirer():
 
 
 def cmd_etat():
+    JOUEUR.etat()
     o = hp.ouvrir(MODELE)
     if o is None:
         print(f"  {MODELE} : introuvable")

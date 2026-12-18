@@ -1,5 +1,10 @@
 """[AJOUT KEVATOR] Écran « Traitement » (vacances / simulation) : le prochain adversaire en bas à droite.
 
+v3 (2026-12-18, v2 vue en jeu : « t'as enlevé le calendrier, j'aimais bien ; le rapport d'équipe n'affiche rien ») :
+  Messages (0,0 4x8) | Actualité 4x4 (4,0) + Calendrier 4x4 (8,0) / Adversaire 8x4 (4,4)
+  tuile v4 : kevadv = human.NextManagedFixture.TeamOpponent (chemin de FM sur l'accueil, PortalAgendaMatchPreparation
+  Widget ; la v3 passait par human.team.NextFixture.TeamOpponent, resté vide en jeu).
+
 v2 (2026-12-18, v1 vue en jeu : « ça affiche le rapport de mon équipe ; je veux l'équipe adverse, son meilleur
 buteur, son meilleur passeur, ses joueurs en forme, sa note moyenne ») : tuile 8x4 de FM (TeamOrOppositionReportTile_8x4 :
 logo, forme sur 5 matchs, formation, meilleur buteur, meilleur passeur, meilleure note moyenne, actualité) À LA PLACE
@@ -38,11 +43,11 @@ COMPOSITION = "ProcessingCardGridComposition"
 DESCRIPTION_ADV = "TeamOrOppositionReportTileDescription"
 DESCRIPTION_CAL = "CalendarTileDescription"
 ID_ADV = "UIPickerKevatorAdversaire"   # m_elementID de notre tuile (= notre marque)
-VERSION = 2
+VERSION = 3
 TUILE = "TeamOrOppositionReportTile_8x4"
-VERSION_TUILE = 3
+VERSION_TUILE = 4
 NOM_ADV = "kevadv"   # v3 : nom propre à l'adversaire (FM gardait son « team » : la v2 montrait mon équipe)
-ADVERSAIRE = f"{NOM_ADV}:human.team.NextFixture.TeamOpponent:team"
+ADVERSAIRE = f"{NOM_ADV}:human.NextManagedFixture.TeamOpponent:team"
 PREFIXE_TUILE = "UIPickerKevatorAdversaire"
 DRY_RUN = "--dry-run" in sys.argv
 MARKER = os.path.join(backup.BACKUP_DIR, "kevator_vacances_adversaire.actif")
@@ -65,20 +70,38 @@ def construire(tt, objs):
     adv = par_nom(objs, DESCRIPTION_ADV)
     if adv is None:
         return None, "description de la tuile de FM introuvable (le jeu a changé ?)"
+    comps = {c["m_elementID"]: c for c in tt["m_gridComponents"]}
+    cal, news = comps.get("Calendar"), comps.get("News Item Main")
+    if cal is None or news is None:
+        return None, "tuiles Calendar / News Item Main introuvables (le jeu a changé ?)"
+    loc = lambda c: (c["m_location"]["x"], c["m_location"]["y"], c["m_location"]["width"], c["m_location"]["height"])
+    if loc(cal) != (4, 4, 8, 4) or loc(news) != (4, 0, 8, 4):
+        return None, "tuiles pas à la place attendue : le jeu a changé ?"
     c_adv = config(adv.read_typetree(), 8, 4)
-    calendrier = next((c for c in tt["m_gridComponents"] if c["m_elementID"] == "Calendar"), None)
-    if c_adv is None or calendrier is None:
-        return None, "taille 8x4 ou tuile Calendar introuvables (le jeu a changé ?)"
-    loc = calendrier["m_location"]
-    if (loc["x"], loc["y"], loc["width"], loc["height"]) != (4, 4, 8, 4):
-        return None, f"calendrier pas à la place attendue ({loc}) : le jeu a changé ?"
-    calendrier["m_elementID"] = ID_ADV
-    calendrier["m_configDescriptions"] = [{"m_FileID": 0, "m_PathID": adv.path_id}]
-    calendrier["m_gridElementConfigs"] = [c_adv]
-    for b in tt["m_placementBindings"]:
+    c_cal = config(objs[cal["m_configDescriptions"][0]["m_PathID"]].read_typetree(), 4, 4)
+    c_news = config(objs[news["m_configDescriptions"][0]["m_PathID"]].read_typetree(), 4, 4)
+    if None in (c_adv, c_cal, c_news):
+        return None, "tailles 8x4 / 4x4 introuvables (le jeu a changé ?)"
+    nouveau = copy.deepcopy(cal)
+    nouveau["m_elementID"] = ID_ADV
+    nouveau["m_configDescriptions"] = [{"m_FileID": 0, "m_PathID": adv.path_id}]
+    nouveau["m_gridElementConfigs"] = [c_adv]
+    news["m_location"]["width"], news["m_gridElementConfigs"] = 4, [c_news]
+    cal["m_location"].update({"x": 8, "y": 0, "width": 4, "height": 4})
+    cal["m_gridElementConfigs"] = [c_cal]
+    for k in ("m_minSize",):
+        if k in cal and isinstance(cal[k], dict):
+            cal[k].update({"x": min(cal[k].get("x", 4), 4), "y": min(cal[k].get("y", 4), 4)})
+        if k in news and isinstance(news[k], dict):
+            news[k].update({"x": min(news[k].get("x", 4), 4), "y": min(news[k].get("y", 4), 4)})
+    tt["m_gridComponents"].append(nouveau)
+    for b in list(tt["m_placementBindings"]):
         if b["m_elementID"] == "Calendar":
-            b["m_elementID"] = ID_ADV
-    return tt, "rapport sur le prochain adversaire 8x4 en bas à droite (à la place du calendrier)"
+            nb_ = copy.deepcopy(b)
+            nb_["m_elementID"] = ID_ADV
+            tt["m_placementBindings"].append(nb_)
+    return tt, ("actualité 4x4 + calendrier 4x4 en haut, prochain adversaire 8x4 en bas "
+                f"(meilleur buteur, passeur, note moyenne, forme) (v{VERSION})")
 
 
 _SEG = re.compile(r"^(team)(?=$|\.)", re.I)
@@ -194,8 +217,9 @@ def original_tt(o):
 
 
 def pose(tt):
-    """v2 posée (tuile 8x4) ; la v1 (4x4 + calendrier 4x4) est refaite"""
-    return any(c["m_elementID"] == ID_ADV and c["m_location"]["width"] == 8 for c in tt["m_gridComponents"])
+    """v3 posée : adversaire 8x4 ET calendrier gardé (4x4 en haut à droite)"""
+    ids = {c["m_elementID"]: c for c in tt["m_gridComponents"]}
+    return ID_ADV in ids and "Calendar" in ids and ids["Calendar"]["m_location"]["y"] == 0
 
 
 def ecrire(env):
@@ -258,7 +282,7 @@ def cmd_etat():
     if o is None:
         print(f"  {COMPOSITION} : introuvable")
     else:
-        tt = o.read_typetree(); print(f"  {COMPOSITION} : " + ("activé (v2)" if pose(tt) else "ancienne version" if any(c["m_elementID"] == ID_ADV for c in tt["m_gridComponents"]) else "d'origine"))
+        tt = o.read_typetree(); print(f"  {COMPOSITION} : " + ("activé (v3)" if pose(tt) else "ancienne version" if any(c["m_elementID"] == ID_ADV for c in tt["m_gridComponents"]) else "d'origine"))
     return 0
 
 
