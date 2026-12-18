@@ -13,6 +13,9 @@ FM range chaque jalon dans une catégorie (MilestoneCategoriesDataCollection) : 
 
 FM n'écrit la 2e place (finaliste…) que dans le texte du jalon : impossible à repérer pour une médaille d'argent.
 
+v2 (2026-12-18, v1 en jeu : « c'est juste les victoires qui comptent ; une élimination au 3e tour de FA Cup a un
+badge ») : la catégorie 0 = toutes les compétitions. Diagnostic : n° de type du jalon (row.MilestoneID) affiché en petit.
+
 Usage (jeu fermé) : kevator_palmares.py appliquer | retirer | etat | si-actif [--dry-run]
 """
 import os
@@ -31,7 +34,7 @@ for _k, _v in {"color": (65536, 4), "border-radius": (262147, 3), "padding": (26
                "align-items": (131073, 7), "justify-content": (131088, 7), "margin-left": (131091, 3)}.items():
     sm.PROPRIETES.setdefault(_k, _v)
 
-VERSION = 1
+VERSION = 2
 PREFIXE = "UIPickerKevatorPalmares"
 MARQUE = f"{PREFIXE}-v{VERSION}"
 BLOC, LIGNE, HISTORIQUE = "PlayerMilestonesBlock", "PlayerMilestonesBlockSmallRow", "MyHistoryBlock"
@@ -121,7 +124,13 @@ def construire_ligne(t):
         t.styles.style(t, v, {"flex-shrink": 0, "align-self": "center"})
         badge(t, modele, v, icone, couleur, BADGE_LIGNE, ICONE_LIGNE,
               image="row.MilestoneData" if cat == CAT_TITRE else None)
-    return ["lignes : badge doré (trophée) devant les titres, argent (médaille) devant les récompenses"]
+    # v2 (diagnostic) : le n° de type du jalon (row.MilestoneID), en petit au bout de la ligne : la catégorie 0
+    # mélange victoires et éliminations (vu en jeu), ce n° doit les séparer ; à retirer quand on connaît les valeurs
+    n = text_direct(t, texte, contenu, "row.MilestoneID")
+    t.sd(n)["name"], t.sd(n)["name_UxmlAttributeFlags"] = f"{PREFIXE}-id", 1
+    t.elem(n)["m_Classes"], t.elem(n)["m_RuleIndex"] = ["body-sm", "global-text-secondary"], -1
+    t.styles.style(t, n, {"flex-shrink": 0, "margin-left": 8, "opacity": 0.6})
+    return ["lignes : badge doré (catégorie Compétitions), argent (récompenses) ; n° de type du jalon (diagnostic)"]
 
 
 # ---------- le bandeau en haut de la page des jalons ----------

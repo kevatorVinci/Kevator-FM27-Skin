@@ -15,6 +15,10 @@ d'équipe de FM (bloc #Frame-panel de TeamReportExpectedTacticsBlock_12x6, team.
 leur poste, aussi pour les autres clubs ; team.BestXI restait vide), couché (gardien à gauche) comme le onze de
 légende de club_vue_ensemble, dans une boîte de HAUTEUR_TERRAIN px qui coupe ce qui dépasse.
 
+v5 (2026-12-18, v4 en jeu : la page club PLANTAIT ; Player.log : NullReferenceException dans
+NavigableLink.SetupElement, notre lien autour de la photo, sans texte) : joueur du terrain de FM d'origine (maillot +
+nom cliquable vers la fiche), bloc moins haut (420 px). « Minimaliste : la compo et le nom des joueurs, cliquables. »
+
 v4 (2026-12-18, v3 vue en jeu : maillots sur le terrain mais posé sur « À propos » ; « mets la tête des joueurs,
 leur nom en bas, que je puisse cliquer ; prends plus de place ») : bloc « composition probable » de FM (aperçu de saison),
 500 px ; chaque joueur = sa photo (cliquable) et son nom (cliquable) dessous.
@@ -42,7 +46,7 @@ from langue import texte as L  # noqa: E402
 # =====================================================================================================
 #  RÉGLAGES
 # =====================================================================================================
-HAUTEUR_TERRAIN = 500   # px de la compo type (v1 : 400, v2 : 300, v3 : 360 : débordait sur « À propos »)
+HAUTEUR_TERRAIN = 420   # v5 : 420 ; px de la compo type (v1 : 400, v2 : 300, v3 : 360 : débordait sur « À propos »)
 ONGLETS = (L("Compo type", "Usual XI"), L("Effectif", "Squad"))
 # =====================================================================================================
 
@@ -55,7 +59,7 @@ TUILE_TACTIQUE = ("SeasonPreview_TeamPredictedLineupBlock", "bf14a27f206d0b84c83
 MARQUEUR = "_data_display-overview-pitch-indicator-large-teamlineup"   # joueur du terrain (aperçu de saison seulement)
 SOURCE_PHOTO = "PlayerIndicatorBestXICard"   # BindingRemapper person + modèle thumbnails-alt-person-picture
 PHOTO = 46   # px
-VERSION = 4
+VERSION = 5
 PREFIXE = "UIPickerKevatorCompo"
 MARQUE = f"{PREFIXE}-v{VERSION}"
 MARKER = os.path.join(backup.BACKUP_DIR, "kevator_club_compo.actif")
@@ -202,10 +206,7 @@ def ecrire(o):
 
 
 def cmd_appliquer():
-    if JOUEUR.appliquer() != 0:
-        return 1
-    if os.path.exists(JOUEUR.marker):
-        os.remove(JOUEUR.marker)   # un seul marqueur : celui de cette option
+    JOUEUR.retirer()   # v5 : la photo cliquable de la v4 faisait planter FM (NavigableLink sans texte) : joueur d'origine
     o = hp.ouvrir(MODELE)
     if o is None:
         print(f"{MODELE} introuvable, rien fait")

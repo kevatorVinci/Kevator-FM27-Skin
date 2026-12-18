@@ -1,4 +1,8 @@
-"""[AJOUT KEVATOR] Écran « Traitement » (vacances / simulation) : le prochain adversaire en bas à droite.
+"""[AJOUT KEVATOR] Écran « Traitement » (vacances / simulation) : les stats de mon championnat en bas à droite.
+
+v3 / tuile v5 (2026-12-18, « les vacances, ça marche toujours pas ; mets plutôt des données intéressantes : meilleurs
+buteurs, passeurs de la Premier League… ») : la tuile 8x4 montre CompetitionStatsTile_8x4 de FM pour le championnat de
+mon club (comp = human.team.Club.Division).
 
 v3 (2026-12-18, v2 vue en jeu : « t'as enlevé le calendrier, j'aimais bien ; le rapport d'équipe n'affiche rien ») :
   Messages (0,0 4x8) | Actualité 4x4 (4,0) + Calendrier 4x4 (8,0) / Adversaire 8x4 (4,4)
@@ -45,7 +49,7 @@ DESCRIPTION_CAL = "CalendarTileDescription"
 ID_ADV = "UIPickerKevatorAdversaire"   # m_elementID de notre tuile (= notre marque)
 VERSION = 3
 TUILE = "TeamOrOppositionReportTile_8x4"
-VERSION_TUILE = 4
+VERSION_TUILE = 5
 NOM_ADV = "kevadv"   # v3 : nom propre à l'adversaire (FM gardait son « team » : la v2 montrait mon équipe)
 ADVERSAIRE = f"{NOM_ADV}:human.NextManagedFixture.TeamOpponent:team"
 PREFIXE_TUILE = "UIPickerKevatorAdversaire"
@@ -129,70 +133,41 @@ def renommer_octets(val):
     return bytes(out), n
 
 
+STATS = ("CompetitionStatsTile_8x4", "596b8f74a2826e44790aeb39bda80b7d")   # stats du championnat (FM)
+CHEMIN_CHAMPIONNAT = "human.team.Club.Division"
+TYPE_COMPETITION = 1145176089
+
+
 def construire_tuile(modele, t):
-    """dans la tuile 8x4 de FM : l'équipe montrée = prochain adversaire de mon équipe (nom kevadv dans toute la
-    tuile), contenu montré même sans rapport des recruteurs"""
+    """v5 : la tuile montre les stats du championnat de mon club (tuile de FM CompetitionStatsTile_8x4 : meilleurs
+    buteurs, passeurs, notes ; équipes), comp = human.team.Club.Division. (v3 / v4 : le prochain adversaire restait
+    vide en jeu, quel que soit le chemin.)"""
+    from club_histoire import Source
     racine = next((r for r in t.walk() if typ(t, r) == "ComponentElement"), None)
-    if racine is None:
-        return ["élément racine de la tuile introuvable (le jeu a changé ?)"]
-    remap = setter = None
-    for k in t.children(racine):
-        for p in t.elem(k).get("m_Properties") or []:
-            if p.get("name") == "mappings" and "teamrequestingreport:human.team:team" in p.get("value", ""):
-                remap = p
-            if p.get("name") == "bind-funcs" and "team.HasTeamReport" in p.get("value", ""):
-                setter = p
-    if remap is None or setter is None:
-        return ["liens de la tuile (teamrequestingreport / team.HasTeamReport) introuvables (le jeu a changé ?)"]
-    setter["value"] = setter["value"].replace("team.HasTeamReport", "team.IsClub")
-    compte = {"chemins": 0, "octets": 0, "liens": 0}
-
-    def fouiller(x):
-        if isinstance(x, dict):
-            for k, v in list(x.items()):
-                if k == "m_path" and isinstance(v, str) and renommer(v) != v:
-                    x[k] = renommer(v)
-                    compte["chemins"] += 1
-                elif k == "m_argumentBytes" and isinstance(v, list) and v:
-                    args = decode_args(v)
-                    total = 0
-                    for a in args:
-                        a[1], n = renommer_octets(a[1])
-                        total += n
-                    if total:
-                        x[k] = encode_args(args)
-                        compte["octets"] += total
-                elif k == "m_Properties" and isinstance(v, list):
-                    for p in v:
-                        val = p.get("value")
-                        if not isinstance(val, str):
-                            continue
-                        if p.get("name") == "mappings":   # nom:chemin:type -> seul le chemin change
-                            parts = []
-                            for m in val.split(","):
-                                bouts = m.split(":")
-                                if len(bouts) == 3:
-                                    bouts[1] = renommer(bouts[1])
-                                parts.append(":".join(bouts))
-                            nv = ",".join(parts)
-                        else:
-                            nv = re.sub(r'("m_value"\s*:\s*")([Tt]eam(?:\.[A-Za-z0-9_]+)*)"',
-                                        lambda m: m.group(1) + renommer(m.group(2)) + '"', val)
-                        if nv != val:
-                            p["value"] = nv
-                            compte["liens"] += 1
-                else:
-                    fouiller(v)
-        elif isinstance(x, list):
-            for v in x:
-                fouiller(v)
-
-    for r in t.tt["references"]["RefIds"]:
-        fouiller(r.get("data") or {})
-    remap["value"] = remap["value"] + "," + ADVERSAIRE
+    switch = racine and next((k for k in t.children(racine) if typ(t, k) == "BindableSwitchElement"), None)
+    instance = next((r for r in t.walk() if t.elem(r).get("m_TemplateAlias")), None)
+    s = Source("PlayerMilestonesBlockSmallRow")
+    remap = s.t and next((r for r in s.t.walk() if typ(s.t, r) == "BindingRemapper"), None)
+    if None in (racine, switch, instance, remap):
+        return ["tuile de FM : éléments introuvables (le jeu a changé ?)"]
+    r = t.clone(remap, racine, t.children(racine).index(switch), src=s.t)
+    for k in list(t.children(r)):
+        t.remove(k)
+    t.elem(r)["m_Classes"], t.elem(r)["m_RuleIndex"] = ["height-100-percent"], -1
+    t.sd(r)["name"], t.sd(r)["name_UxmlAttributeFlags"] = "", 0
+    t.sd(r)["Mappings"] = [{"m_serialisedType": 0, "from": "comp", "to": {"m_path": CHEMIN_CHAMPIONNAT},
+                            "type": {"id": TYPE_COMPETITION}}]
+    i = t.clone_shallow(instance, r)
+    t.elem(i)["m_TemplateAlias"] = STATS[0]
+    t.elem(i)["m_Classes"], t.elem(i)["m_RuleIndex"] = ["height-100-percent"], -1
+    t.sd(i)["templateId"] = STATS[0]
+    t.sd(i)["name"], t.sd(i)["name_UxmlAttributeFlags"] = "", 0
+    us = t.tt.setdefault("m_Usings", [])
+    if not any(u.get("alias") == STATS[0] for u in us):
+        us.append({"alias": STATS[0], "path": STATS[1], "asset": {"m_FileID": 0, "m_PathID": 0}})
+    t.remove(switch)
     t.sd(racine)["name"], t.sd(racine)["name_UxmlAttributeFlags"] = f"{PREFIXE_TUILE}-v{VERSION_TUILE}", 1
-    return [f"tuile {TUILE} : prochain adversaire sous le nom {NOM_ADV} ({compte['chemins']} chemins, "
-            f"{compte['octets']} arguments, {compte['liens']} liens renommés) (v{VERSION_TUILE})"]
+    return [f"tuile {TUILE} : stats du championnat de mon club (meilleurs buteurs, passeurs, équipes) (v{VERSION_TUILE})"]
 
 
 TUILE_OPTION = kc.Option("kevator_vacances_tuile", "adversaire en vacances (tuile)", [TUILE], PREFIXE_TUILE, VERSION_TUILE,
