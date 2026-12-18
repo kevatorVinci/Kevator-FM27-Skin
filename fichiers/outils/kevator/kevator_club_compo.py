@@ -15,6 +15,10 @@ d'équipe de FM (bloc #Frame-panel de TeamReportExpectedTacticsBlock_12x6, team.
 leur poste, aussi pour les autres clubs ; team.BestXI restait vide), couché (gardien à gauche) comme le onze de
 légende de club_vue_ensemble, dans une boîte de HAUTEUR_TERRAIN px qui coupe ce qui dépasse.
 
+v6 (2026-12-18, v5 en jeu : « c'est ultra bien » mais le terrain déborde sur À propos / Budgets / Finances et la
+colonne de droite (formation, style…) « c'est n'importe quoi ») : seulement le terrain du onze probable, vertical,
+dans une boîte de 600 px.
+
 v5 (2026-12-18, v4 en jeu : la page club PLANTAIT ; Player.log : NullReferenceException dans
 NavigableLink.SetupElement, notre lien autour de la photo, sans texte) : joueur du terrain de FM d'origine (maillot +
 nom cliquable vers la fiche), bloc moins haut (420 px). « Minimaliste : la compo et le nom des joueurs, cliquables. »
@@ -46,7 +50,9 @@ from langue import texte as L  # noqa: E402
 # =====================================================================================================
 #  RÉGLAGES
 # =====================================================================================================
-HAUTEUR_TERRAIN = 420   # v5 : 420 ; px de la compo type (v1 : 400, v2 : 300, v3 : 360 : débordait sur « À propos »)
+HAUTEUR_TERRAIN = 600   # v6 : 600 (terrain seul, vertical) ; v5 : 420 ;
+LARGEUR_TERRAIN = 380   # px
+# px de la compo type (v1 : 400, v2 : 300, v3 : 360 : débordait sur « À propos »)
 ONGLETS = (L("Compo type", "Usual XI"), L("Effectif", "Squad"))
 # =====================================================================================================
 
@@ -59,8 +65,9 @@ TUILE_TACTIQUE = ("SeasonPreview_TeamPredictedLineupBlock", "bf14a27f206d0b84c83
 MARQUEUR = "_data_display-overview-pitch-indicator-large-teamlineup"   # joueur du terrain (aperçu de saison seulement)
 SOURCE_PHOTO = "PlayerIndicatorBestXICard"   # BindingRemapper person + modèle thumbnails-alt-person-picture
 PHOTO = 46   # px
-VERSION = 5
+VERSION = 6
 PREFIXE = "UIPickerKevatorCompo"
+AUCUN = 6   # mot-clé None (display: none), comme club_vue_ensemble
 MARQUE = f"{PREFIXE}-v{VERSION}"
 MARKER = os.path.join(backup.BACKUP_DIR, "kevator_club_compo.actif")
 
@@ -148,18 +155,28 @@ def construire(t):
     p = kc.vide(t, bloc, switch, f"{PREFIXE}-terrain")
     t.styles.style(t, p, {"height": HAUTEUR_TERRAIN, "flex-shrink": 0, "overflow": "hidden",
                           "margin-top": 8, "width": kc.CENT})
-    modele_instance = next((k for k in t.children(bloc) if t.elem(k).get("m_TemplateAlias")), None)
-    if modele_instance is None:
-        return None, "modèle d'instance (titre « Équipe première ») introuvable"
-    r = t.clone_shallow(modele_instance, p)
-    t.elem(r)["m_TemplateAlias"] = TUILE_TACTIQUE[0]
-    t.elem(r)["m_Classes"], t.elem(r)["m_RuleIndex"] = ["height-100-percent"], -1
-    t.sd(r)["templateId"] = TUILE_TACTIQUE[0]
+    # v6 : le bloc de FM recopié entier (ses liaisons de données suivent), colonne de droite cachée, terrain debout
+    src = Originale(TUILE_TACTIQUE[0])
+    racine = src.t and premier(src.t, lambda r: typ(src.t, r) == "ComponentElement")
+    if racine is None:
+        return None, f"{TUILE_TACTIQUE[0]} introuvable (le jeu a changé ?)"
+    r = copier(t, src, racine, p)
     t.sd(r)["name"], t.sd(r)["name_UxmlAttributeFlags"] = f"{PREFIXE}-tuile", 1
-    t.styles.style(t, r, {"flex-grow": 1, "width": kc.CENT})
-    us = t.tt.setdefault("m_Usings", [])
-    if not any(u.get("alias") == TUILE_TACTIQUE[0] for u in us):
-        us.append({"alias": TUILE_TACTIQUE[0], "path": TUILE_TACTIQUE[1], "asset": {"m_FileID": 0, "m_PathID": 0}})
+    t.styles.style(t, r, {"flex-grow": 1, "width": kc.CENT, "height": kc.CENT})
+    panneau = premier(t, lambda k: typ(t, k) == "FMTacticsPanel", r)
+    if panneau is None:
+        return None, "terrain (FMTacticsPanel) introuvable dans la copie"
+    for k in list(t.walk(r)):
+        if t.name(k) == "RHS" or t.elem(k).get("m_TemplateAlias") == "layout-divider-solid-vertical":
+            t.styles.style(t, k, {"display": AUCUN})
+    sdp = t.sd(panneau)
+    for champ, val in (("Orientation", 0), ("FillAllAvailableSpace", 1)):   # 0 = debout
+        sdp[champ], sdp[champ + "_UxmlAttributeFlags"] = val, 1
+    x = panneau
+    while x != r:   # le terrain et ses parents : toute la hauteur, largeur LARGEUR_TERRAIN centrée
+        t.styles.style(t, x, {"flex-grow": 1, "flex-shrink": 1, "min-height": 0, "min-width": 0})
+        x = t.parent[x]
+    t.styles.style(t, panneau, {"width": LARGEUR_TERRAIN, "max-width": kc.CENT, "align-self": "center"})
     # onglet 2 : l'effectif de FM
     deplacer(t, lst, switch)
     return tg, f"onglets « {ONGLETS[0]} » (tactique du club, {HAUTEUR_TERRAIN} px) | « {ONGLETS[1]} » (v{VERSION})"
