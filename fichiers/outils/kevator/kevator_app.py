@@ -33,20 +33,19 @@ OPTIONS = [
      "Le trophée de la compétition en grand, à droite de l'en-tête de ses pages."),
     ("kevator_fonds_competition", "Compétitions : fond officiel + trophée en filigrane",
      "Fond officiel de la compétition (Premier League bleu ciel…) et son trophée en grand, en fond discret."),
-    ("kevator_vacances_adversaire", "Vacances : stats de mon championnat",
-     "Écran Traitement : actualité et calendrier en haut, stats de mon championnat en bas (meilleurs buteurs, "
-     "passeurs, équipes)."),
+    ("kevator_vacances_adversaire", "Vacances : mes prochains matchs + stats",
+     "Écran Traitement : actualité et calendrier en haut ; en bas, mes 3 prochains matchs (dans combien de jours) et "
+     "un carrousel de mon championnat (meilleurs buteurs et passeurs, classement)."),
     ("kevator_club_compo", "Page club : compo type d'abord",
      "Bloc « Équipe première » : la composition probable (maillots, noms cliquables), l'effectif en 2e onglet."),
     ("kevator_equipe_semaine", "Compétition : équipe de la semaine, joueur et manager du mois",
      "Page Stats d'une compétition : l'équipe de la semaine sur un terrain, puis le joueur et le manager du mois, au-dessus des stats."),
-    ("kevator_manager_trophees", "Fiche manager : palmarès en premier",
-     "Vue d'ensemble d'un manager : ses jalons de carrière (titres, récompenses) en haut, en grand."),
     ("kevator_classement_en_ligne", "Partie en ligne : titres de chaque manager",
-     "Menu FM d'une partie en ligne, liste des managers : sous chaque nom, son nombre de titres et de récompenses."),
+     "Menu FM d'une partie en ligne, liste des managers : sous chaque nom, son vrai nombre de trophées (lu dans sa "
+     "biographie, comme la vitrine) et de récompenses."),
     ("kevator_vitrine", "Biographie : vitrine des trophées",
-     "Sous la biographie (ma page Historique et la page Carrière de chaque coach) : les vrais trophées gagnés, lus "
-     "dans la biographie, empilés (5 au plus) avec le nombre de victoires. Jeu en anglais."),
+     "Sous la biographie (ma page Historique, la page Carrière de chaque coach et la biographie des joueurs) : les "
+     "vrais trophées gagnés, lus dans la biographie, empilés (5 au plus) avec le nombre de victoires. Jeu en anglais."),
 ]
 
 FOND, CARTE, TEXTE, GRIS, ACCENT = "#1b1530", "#261d42", "#f2eefc", "#a79cc7", "#8b5cf6"

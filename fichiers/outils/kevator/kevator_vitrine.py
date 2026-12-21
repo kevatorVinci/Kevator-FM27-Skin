@@ -40,7 +40,7 @@ from langue import texte as L  # noqa: E402
 
 PROPRIETES.setdefault("flex-wrap", (131086, 7))   # StylePropertyId.FlexWrap (entre FlexShrink 131085 et Height 131087)
 
-VERSION = 3
+VERSION = 4
 PREFIXE = "UIPickerKevatorVitrine"
 nb, hp = kc.nb, kc.hp
 
@@ -84,7 +84,8 @@ VAR_PORTE = "kevatorvitrine"     # variables du BindingSetter (minuscules, comme
 # 4 lecture, 5 fin de lecture, 6 écrit), mode de SubString (1 fin exclue, 2 incluse, 3 longueur, 9 inconnu),
 # lettres lues, phrases de titres, noms de compétition reconnus
 DIAG = [f"kevatordiag{k}" for k in range(1, 6)]
-DEBUTS = ["won the ", "lifted the ", "claimed the ", "clinched the "]     # une phrase de titres commence
+VAR_TOTAL = "kevatortotal"   # v4 : nombre total de trophées (sans plafond), pour le menu de la partie en ligne
+DEBUTS = ["won the ", "win the ", "lifted the ", "claimed the ", "clinched the "]     # une phrase de titres commence
 FINS = [" finished ", " runners-up", " lost ", " reached "]             # …et s'arrête (finales perdues)
 ANNULE = [" Manager", " Player", " Team of", " Golden"]                 # après un nom : une récompense
 
@@ -337,9 +338,9 @@ def graphe_lecteur(cible, modeles):
     I = lambda n: G.variable(n, "System.Int32")    # noqa: E731
     fini, phrase, serie, termine, besoin, longueur = (B(n) for n in (
         "Fini", "InSentence", "HasRun", "Done", "NeedName", "LengthMode"))
-    cand, cur, jetons, mode, decal, un, pi, pc, an_a, an_b, total, nphr, nnom = (I(n) for n in (
+    cand, cur, jetons, mode, decal, un, pi, pc, an_a, an_b, total, nphr, nnom, brut = (I(n) for n in (
         "Candidate", "Current", "Tokens", "Mode", "EndShift", "One", "BaseI", "BaseC", "YearA", "YearB", "Total",
-        "Sentences", "Names"))
+        "Sentences", "Names", "Raw"))
     y1, y2 = G.variable("Year1", "System.String"), G.variable("Year2", "System.String")
     compte = [I(f"Count{k}") for k in range(len(COMPETITIONS))]
 
@@ -387,7 +388,7 @@ def graphe_lecteur(cible, modeles):
     b_lg = G.go(b_in["m_execOutFalse"], G.si(G.egal(etalon["m_dataOutString"], "cdef")))
     G.suite(b_lg["m_execOutFalse"], G.ecrire(T, DIAG[1], 9), G.ecrire(T, VAR_PORTE, 0))
     remise = [G.set(v, False) for v in (fini, phrase, serie, termine, besoin)] + \
-             [G.set(v, -1) for v in (cand, cur)] + [G.set(v, 0) for v in [jetons, mode, total, nphr, nnom] + compte]
+             [G.set(v, -1) for v in (cand, cur)] + [G.set(v, 0) for v in [jetons, mode, total, nphr, nnom, brut] + compte]
     lecture = G.boucle(TOURS)
     for sortie, (dec, u, lg, code) in ((b_ex["m_execOutTrue"], (0, 1, False, 1)),
                                        (b_in["m_execOutTrue"], (-1, 1, False, 2)),
@@ -544,7 +545,8 @@ def graphe_lecteur(cible, modeles):
     G.suite(G.e_out(lecture), G.set(termine, True), D)
     sortie = G.e_out(G.go(b_fait["m_execOutTrue"], etape(5)))
     for n, (comp, _debuts, _nom) in enumerate(COMPETITIONS):
-        cmax = G.go(sortie, G.compare(SUPERIEUR, G.get(compte[n]), VARIANTES))
+        ajout = G.go(sortie, G.set(brut, G.plus(G.get(brut), G.get(compte[n]))))
+        cmax = G.go(G.e_out(ajout), G.compare(SUPERIEUR, G.get(compte[n]), VARIANTES))
         b_max = G.chaine(cmax, G.si(cmax["m_dataOutBoolean"]))
         ecrit = G.ecrire(T, var_comp(comp), G.get(compte[n]))
         G.suite(b_max["m_execOutTrue"], G.set(compte[n], VARIANTES), ecrit)
@@ -553,7 +555,7 @@ def graphe_lecteur(cible, modeles):
     ct = G.go(sortie, G.compare(SUPERIEUR, G.get(total), 0))
     b_t = G.chaine(ct, G.si(ct["m_dataOutBoolean"]))
     suite = G.ecrire(T, DIAG[3], G.get(nphr))
-    G.chaine(suite, G.ecrire(T, DIAG[4], G.get(nnom)), etape(6))
+    G.chaine(suite, G.ecrire(T, DIAG[4], G.get(nnom)), G.ecrire(T, VAR_TOTAL, G.get(brut)), etape(6))
     G.go(G.e_out(G.go(b_t["m_execOutTrue"], G.ecrire(T, VAR_PORTE, 1))), suite)
     G.go(G.e_out(G.go(b_t["m_execOutFalse"], G.ecrire(T, VAR_PORTE, 0))), suite)
     return G.g
@@ -685,7 +687,8 @@ class Pieces:
         r = self._copie(t, self.s_set, self.reglage, parent, nom)
         sd = t.sd(r)
         sd["ValueVariables"] = [{"m_name": v, "m_scopeValue": {"m_serializedData": "Int|0|"}}
-                                for v in [VAR_PORTE] + [var_comp(c) for c, _d, _n in COMPETITIONS] + DIAG]
+                                for v in [VAR_PORTE] + [var_comp(c) for c, _d, _n in COMPETITIONS] + DIAG +
+                                [VAR_TOTAL]]
         sd["ReferenceVariables"] = []
         sd["ValueVariables_UxmlAttributeFlags"] = sd["ReferenceVariables_UxmlAttributeFlags"] = 1
         f = copy.deepcopy(self.s_set.sd(self.reglage)["BindFunction"][0])
@@ -780,7 +783,7 @@ def construire(modele, t):
     zero = boite(t, ve, porte, {"flex-shrink": 0})
     if sans:
         texte(t, corps, zero, sans, ["body-md", "global-text-secondary"], {"opacity": 0.8})
-        diagnostic(t, ve, corps, zero)
+        # (v3 : ligne de diagnostic ici, diagnostic() ; retirée en v4, la vitrine marche en jeu)
     carte = boite(t, ve, porte, {"flex-shrink": 0, "padding": 16, "border-radius": 12,
                                  "background-color": (*OR, 0.06), "border-top-width": 1, "border-bottom-width": 1,
                                  "border-left-width": 1, "border-right-width": 1, "border-color": (*OR, 0.22)})
@@ -791,6 +794,9 @@ def construire(modele, t):
         tuile(t, P, ve, corps, grille, comp, nom)
     return [f"{modele} : vitrine des trophées sous la biographie ({len(COMPETITIONS)} compétitions, "
             f"jusqu'à {EMPILES} trophées empilés) (v{VERSION})"]
+
+
+UTILISATEURS = ["kevator_vitrine", "kevator_classement_en_ligne"]   # options qui se servent des 2 fonctions
 
 
 class OptionVitrine(kc.Option):
@@ -837,7 +843,11 @@ class OptionVitrine(kc.Option):
     def retirer(self):
         if os.path.exists(self.marker) and not nb.DRY_RUN:
             os.remove(self.marker)
-        fait = retirer_fonctions()
+        autres = [m for m in UTILISATEURS if m != self.nom and os.path.exists(os.path.join(os.path.dirname(
+            self.marker), m + ".actif"))]
+        fait = False if autres else retirer_fonctions()
+        if autres:
+            print(f"{self.titre} : fonctions gardées (aussi utilisées par {', '.join(autres)})")
         for m in self.modeles:
             o = hp.ouvrir(m)
             if o is None or not self.marques(o[3]):

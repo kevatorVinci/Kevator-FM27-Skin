@@ -42,6 +42,7 @@ import UnityPy  # noqa: E402
 import kevator_commun as kc  # noqa: E402
 from hierarchie_pyramide import typ  # noqa: E402
 from notes_installations import decode_args, encode_args  # noqa: E402
+from langue import texte as L  # noqa: E402
 
 COMPOSITION = "ProcessingCardGridComposition"
 DESCRIPTION_ADV = "TeamOrOppositionReportTileDescription"
@@ -49,7 +50,7 @@ DESCRIPTION_CAL = "CalendarTileDescription"
 ID_ADV = "UIPickerKevatorAdversaire"   # m_elementID de notre tuile (= notre marque)
 VERSION = 3
 TUILE = "TeamOrOppositionReportTile_8x4"
-VERSION_TUILE = 5
+VERSION_TUILE = 6
 NOM_ADV = "kevadv"   # v3 : nom propre à l'adversaire (FM gardait son « team » : la v2 montrait mon équipe)
 ADVERSAIRE = f"{NOM_ADV}:human.NextManagedFixture.TeamOpponent:team"
 PREFIXE_TUILE = "UIPickerKevatorAdversaire"
@@ -133,41 +134,94 @@ def renommer_octets(val):
     return bytes(out), n
 
 
-STATS = ("CompetitionStatsTile_8x4", "596b8f74a2826e44790aeb39bda80b7d")   # stats du championnat (FM)
+STATS = ("CompetitionStatsTile_8x4", "596b8f74a2826e44790aeb39bda80b7d")   # v5 : stats du championnat (FM)
 CHEMIN_CHAMPIONNAT = "human.team.Club.Division"
+CHEMIN_EQUIPE = "human.team"
 TYPE_COMPETITION = 1145176089
+TYPE_EQUIPE = 1145176088
+# v6 : modèles de FM réutilisés (nom, GUID lu dans le conteneur du bundle des modèles)
+PROCHAINS = ("SuggestedLineupCardUpcomingFixturesBlock", "86e701f6be95492449f30fa785c54d26")
+PAGES = [("CompetitionStatsTile_4x4", "d3fcbf6d4a677f04ba7c8e098dd66ac0"),
+         ("CompetitionsLeagueTableStagesTile_4x4", "3b1baa69cce98cc4ca72ea4eceadbd9f")]
+TRAIT_V = ("layout-divider-solid-vertical", "e06a1ab43169d1c44bc53c2c069f44e1")
+SOURCE_CARROUSEL = "LatestScoresAndLiveTableCarousel_4x2"
 
 
 def construire_tuile(modele, t):
-    """v5 : la tuile montre les stats du championnat de mon club (tuile de FM CompetitionStatsTile_8x4 : meilleurs
-    buteurs, passeurs, notes ; équipes), comp = human.team.Club.Division. (v3 / v4 : le prochain adversaire restait
-    vide en jeu, quel que soit le chemin.)"""
+    """v6 (2026-12-21, « pour les vacances on peut faire mieux : mes 2 prochains matchs, pour voir s'ils sont
+    rapprochés ; d'autres stats pour changer ») — la tuile 8x4 du bas, en deux :
+    - à gauche « Mes prochains matchs » : le bloc de FM SuggestedLineupCardUpcomingFixturesBlock (« 3 matchs en N
+      jours » = team.Next3FixturesDays, puis les prochains matchs = team.Next5Fixtures : dans combien de jours,
+      adversaire, domicile / extérieur), team = human.team ;
+    - un trait vertical de FM ;
+    - à droite un carrousel de FM (BindableCarouselTileRoot de LatestScoresAndLiveTableCarousel_4x2 : on passe d'une
+      page à l'autre ; FM garde la dernière page vue) : stats du championnat de mon club (CompetitionStatsTile_4x4 :
+      meilleurs buteurs, passeurs...), puis classement (CompetitionsLeagueTableStagesTile_4x4, mon équipe en
+      évidence) ; comp = human.team.Club.Division (le chemin de la v5, vu en jeu), team = human.team."""
     from club_histoire import Source
+    import kevator_vitrine as kv
     racine = next((r for r in t.walk() if typ(t, r) == "ComponentElement"), None)
     switch = racine and next((k for k in t.children(racine) if typ(t, k) == "BindableSwitchElement"), None)
     instance = next((r for r in t.walk() if t.elem(r).get("m_TemplateAlias")), None)
+    ve = next((r for r in t.walk() if typ(t, r) == "VisualElement"), None)
+    corps = next((r for r in t.walk() if typ(t, r) == "SIText"), None)
     s = Source("PlayerMilestonesBlockSmallRow")
     remap = s.t and next((r for r in s.t.walk() if typ(s.t, r) == "BindingRemapper"), None)
-    if None in (racine, switch, instance, remap):
+    c = Source(SOURCE_CARROUSEL)
+    carrousel = c.t and next((r for r in c.t.walk() if typ(c.t, r) == "BindableCarouselTileRoot"), None)
+    if None in (racine, switch, instance, ve, corps, remap, carrousel):
         return ["tuile de FM : éléments introuvables (le jeu a changé ?)"]
-    r = t.clone(remap, racine, t.children(racine).index(switch), src=s.t)
-    for k in list(t.children(r)):
-        t.remove(k)
-    t.elem(r)["m_Classes"], t.elem(r)["m_RuleIndex"] = ["height-100-percent"], -1
-    t.sd(r)["name"], t.sd(r)["name_UxmlAttributeFlags"] = "", 0
-    t.sd(r)["Mappings"] = [{"m_serialisedType": 0, "from": "comp", "to": {"m_path": CHEMIN_CHAMPIONNAT},
-                            "type": {"id": TYPE_COMPETITION}}]
-    i = t.clone_shallow(instance, r)
-    t.elem(i)["m_TemplateAlias"] = STATS[0]
-    t.elem(i)["m_Classes"], t.elem(i)["m_RuleIndex"] = ["height-100-percent"], -1
-    t.sd(i)["templateId"] = STATS[0]
-    t.sd(i)["name"], t.sd(i)["name_UxmlAttributeFlags"] = "", 0
     us = t.tt.setdefault("m_Usings", [])
-    if not any(u.get("alias") == STATS[0] for u in us):
-        us.append({"alias": STATS[0], "path": STATS[1], "asset": {"m_FileID": 0, "m_PathID": 0}})
+
+    def modele_fm(parent, alias, guid, classes, css=None):
+        i = t.clone_shallow(instance, parent)
+        t.elem(i)["m_TemplateAlias"] = alias
+        t.elem(i)["m_Classes"], t.elem(i)["m_RuleIndex"] = list(classes), -1
+        t.sd(i)["templateId"] = alias
+        t.sd(i)["name"], t.sd(i)["name_UxmlAttributeFlags"] = "", 0
+        if css:
+            t.styles.style(t, i, css)
+        if not any(u.get("alias") == alias for u in us):
+            us.append({"alias": alias, "path": guid, "asset": {"m_FileID": 0, "m_PathID": 0}})
+        return i
+
+    def remappe(parent, mappings, css):
+        r = t.clone(remap, parent, None, src=s.t)
+        for k in list(t.children(r)):
+            t.remove(k)
+        t.elem(r)["m_Classes"], t.elem(r)["m_RuleIndex"] = [], -1
+        t.sd(r)["name"], t.sd(r)["name_UxmlAttributeFlags"] = "", 0
+        t.sd(r)["Mappings"] = [{"m_serialisedType": 0, "from": de, "to": {"m_path": vers}, "type": {"id": ty}}
+                               for de, vers, ty in mappings]
+        t.styles.style(t, r, css)
+        return r
+
+    rangee = kv.boite(t, ve, racine, {"flex-direction": "row", "flex-grow": 1, "align-items": "stretch",
+                                      "padding-top": 4, "padding-bottom": 4}, classes=["height-100-percent"])
+    kids = t.elem(racine)["m_Children"]   # la rangée à la place de l'interrupteur de FM
+    kids.remove({"rid": rangee})
+    kids.insert(t.children(racine).index(switch), {"rid": rangee})
+    # à gauche : mes prochains matchs
+    gauche = remappe(rangee, [("team", CHEMIN_EQUIPE, TYPE_EQUIPE)],
+                     {"width": {"unit": 2, "value": 38.0}, "flex-shrink": 0, "padding-left": 12, "padding-right": 12})
+    kv.texte(t, corps, gauche, L("Mes prochains matchs", "My next matches"),
+             ["body-large-16px-bold", "global-text-primary"], {"margin-bottom": 8})
+    modele_fm(gauche, PROCHAINS[0], PROCHAINS[1], [])
+    modele_fm(rangee, TRAIT_V[0], TRAIT_V[1], [], {"margin-left": 4, "margin-right": 4})
+    # à droite : le carrousel de stats de mon championnat
+    droite = remappe(rangee, [("comp", CHEMIN_CHAMPIONNAT, TYPE_COMPETITION), ("team", CHEMIN_EQUIPE, TYPE_EQUIPE)],
+                     {"flex-grow": 1, "flex-shrink": 1})
+    car = t.clone(carrousel, droite, None, src=c.t)
+    for k in list(t.children(car)):
+        t.remove(k)
+    t.elem(car)["m_Classes"], t.elem(car)["m_RuleIndex"] = ["height-100-percent", "flex-grow-class"], -1
+    t.sd(car)["SharedPersistenceID"], t.sd(car)["SharedPersistenceID_UxmlAttributeFlags"] = "KevatorVacances", 1
+    for alias, guid in PAGES:
+        modele_fm(car, alias, guid, ["carousel-page"])
     t.remove(switch)
     t.sd(racine)["name"], t.sd(racine)["name_UxmlAttributeFlags"] = f"{PREFIXE_TUILE}-v{VERSION_TUILE}", 1
-    return [f"tuile {TUILE} : stats du championnat de mon club (meilleurs buteurs, passeurs, équipes) (v{VERSION_TUILE})"]
+    return [f"tuile {TUILE} : mes prochains matchs + carrousel (stats, classement) de mon championnat "
+            f"(v{VERSION_TUILE})"]
 
 
 TUILE_OPTION = kc.Option("kevator_vacances_tuile", "adversaire en vacances (tuile)", [TUILE], PREFIXE_TUILE, VERSION_TUILE,
