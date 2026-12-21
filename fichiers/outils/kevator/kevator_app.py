@@ -42,6 +42,8 @@ OPTIONS = [
      "Page Stats d'une compétition : l'équipe de la semaine sur un terrain, puis le joueur et le manager du mois, au-dessus des stats."),
     ("kevator_manager_trophees", "Fiche manager : palmarès en premier",
      "Vue d'ensemble d'un manager : ses jalons de carrière (titres, récompenses) en haut, en grand."),
+    ("kevator_classement_en_ligne", "Partie en ligne : titres de chaque manager",
+     "Menu FM d'une partie en ligne, liste des managers : sous chaque nom, son nombre de titres et de récompenses."),
     ("kevator_palmares", "Palmarès : trophées et récompenses",
      "Page des jalons : bandeau Palmarès (titres, récompenses), badge trophée doré ou médaille sur chaque ligne ; "
      "le tout aussi sur ma page Historique."),
