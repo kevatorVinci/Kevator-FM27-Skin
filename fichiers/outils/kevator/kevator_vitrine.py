@@ -7,19 +7,21 @@ mettre tes trophées… que je puisse dérouler avec la souris ») :
   won the Carabao Cup in 2031, …, the Premier League in 2032 and 2033 and the UEFA Champions League in 2031. »
 - Une fonction de FM inutilisée (BindMaskToSwitch) est réécrite en « lecteur de biographie », appelée UNE fois par
   page par un BindingSetter de FM (comme le calendrier des vacances) : une boucle (nœud Loop de FM) lit le texte lettre
-  par lettre ; dans chaque phrase « won the … . » elle prend chaque nom de compétition (après « the », jusqu'à « in »,
-  « consecutively », « and » ou la virgule), le reconnaît par son début (COMPETITIONS), puis compte les années qui
-  suivent (« in 2032 and 2033 » = 2 ; « consecutively between 2031 and 2033 » = 3 ; sans année = 1). Elle écrit le
-  nombre de chaque compétition dans une variable du BindingSetter (kevatorvit<n°>, 0 à 10) et kevatorvitrine = 1 si
-  au moins un trophée.
+  par lettre ; dans une phrase de titres (DEBUTS : « won the … », « lifted the … », « a remporté la … ») elle prend chaque
+  nom de compétition après l'article, le reconnaît par son début (COMPETITIONS), puis compte les années qui suivent.
+v5 (2026-12-21) : phrases relues dans les textes du jeu (languages.fmf) :
+- un titre écrit deux fois (même compétition, même année) ne compte qu'une fois ;
+- « consecutively between A and B », « 3 times in a row between A and B », « won consecutive X titles between A and B » :
+  toutes les années de A à B ; « 4 times between A and B » = 4 ; « on three occasions » = 3 ; sans année = 1 ;
+- montée, descente, finale perdue, médaille d'argent (FINS) et récompenses (ANNULE) : jamais comptées ;
+- anglais et français ; 58 compétitions au lieu de 20 ; Coupe intercontinentale : le bon trophée.
 - Chaque compétition : un interrupteur de FM (BindableSwitchElement, sa fonction d'origine BindIndexToSwitch) sur sa
-  variable : 0 = rien, k = son vrai trophée empilé (« fusionné ») k fois (5 au plus), le vrai nombre dessous, son nom.
+  variable : 0 = rien, k = son vrai trophée empilé (« fusionné ») k fois (5 au plus) ; dessous, le vrai nombre et le nom.
 - Une 2e fonction inutilisée (SetStaticColourOfSegmentedGraph) est réécrite en « image fixe » : SetImageOrHide de FM
   avec « continent_<n° de la compétition> », l'image du pack FMVE Trophies (graphics/pictures/continent/<n°>/logo).
 - La vitrine est DANS la zone qui défile de la biographie, juste après le texte : rien n'est superposé ni écrasé.
-Limites : biographie en anglais (la langue du jeu du joueur) ; une compétition hors de COMPETITIONS est ignorée ; les
-titres gagnés comme joueur (« he won the … ») comptent aussi ; 2 séries « consecutively » de la même compétition dans
-la même phrase : seule la 2e est comptée en entier.
+Limites : une compétition hors de COMPETITIONS est ignorée ; les titres gagnés comme joueur comptent aussi ; biographie
+dans une autre langue que l'anglais ou le français : rien n'est reconnu.
 v1 (même jour) : trophées dorés identiques + nombres (Manager.TotalTrophiesWins vide dans MyHistoryBlock) : abandonnée.
 
 Usage (jeu fermé) : kevator_vitrine.py appliquer | retirer | etat | si-actif [--dry-run]
@@ -40,7 +42,7 @@ from langue import texte as L  # noqa: E402
 
 PROPRIETES.setdefault("flex-wrap", (131086, 7))   # StylePropertyId.FlexWrap (entre FlexShrink 131085 et Height 131087)
 
-VERSION = 4
+VERSION = 5
 PREFIXE = "UIPickerKevatorVitrine"
 nb, hp = kc.nb, kc.hp
 
@@ -51,51 +53,121 @@ PAGES = {
     "PersonBiographyBlock": ("Person.PlayerBiographyDescriptionBody", None),
 }
 
-# ---------- les compétitions : (n° FM, débuts de nom dans la biographie anglaise, nom affiché) ----------
-# n° = ceux du pack FMVE Trophies (TROPHY<n°>.png -> continent/<n°>/logo), vérifiés sur les images le 2026-12-21.
-# Un nom est pris après « the » : « the The Emirates FA Cup » -> « The Emirates FA Cup ». « 2. Bundesliga »,
-# « Russian Premier League »… ne commencent pas pareil : ignorés.
+# ---------- les compétitions : (n° FM, débuts de nom dans la biographie, nom affiché) ----------
+# n° = ceux du pack FMVE Trophies (TROPHY<n°>.png -> continent/<n°>/logo), images vérifiées une par une le 2026-12-21.
+# Noms = ceux du jeu (langdb.dat) et du correctif de noms FMScout (.lnc, valable dans toutes les langues). Un nom est pris
+# après l'article : « the The Emirates FA Cup » -> « The Emirates FA Cup ». L'ordre compte : « LALIGA HYPERMOTION » avant
+# « LALIGA », « Liga Portugal 2 » avant « Liga Portugal ». C'est aussi l'ordre d'affichage.
 COMPETITIONS = [
+    (1301385, ("FIFA World Cup",), L("Coupe du monde", "World Cup")),
+    (1301388, ("UEFA European Championship", "European Championship"), L("Euro", "European Championship")),
+    (1301389, ("Campeonato Sudamericano Copa América", "Copa América"), "Copa América"),
+    (1301390, ("TotalEnergies CAF Africa Cup of Nations", "CAF Africa Cup of Nations", "Africa Cup of Nations"),
+     L("Coupe d'Afrique des nations", "Africa Cup of Nations")),
+    (90, ("UEFA Nations League",), L("Ligue des nations", "Nations League")),
     (1301394, ("UEFA Champions League", "Champions League"), L("Ligue des champions", "Champions League")),
-    (11, ("Premier League",), "Premier League"),
-    (1301426, ("The Emirates FA Cup", "Emirates FA Cup", "FA Cup"), "FA Cup"),
-    (1301427, ("Carabao Cup", "EFL Cup"), "Carabao Cup"),
-    (121092, ("FIFA Club World Cup", "Club World Cup"), L("Coupe du monde des clubs", "Club World Cup")),
-    (2000182343, ("FIFA Intercontinental Cup", "Intercontinental Cup"),
-     L("Coupe intercontinentale", "Intercontinental Cup")),
-    (1301397, ("UEFA Super Cup",), L("Supercoupe d'Europe", "UEFA Super Cup")),
     (1301396, ("UEFA Europa League", "Europa League"), L("Ligue Europa", "Europa League")),
     (31051584, ("UEFA Conference League", "UEFA Europa Conference League", "Conference League"),
      L("Ligue Conférence", "Conference League")),
+    (121092, ("FIFA Club World Cup", "Club World Cup"), L("Coupe du monde des clubs", "Club World Cup")),
+    (2000321669, ("FIFA Intercontinental Cup", "Intercontinental Cup"),
+     L("Coupe intercontinentale", "Intercontinental Cup")),
+    (1301397, ("UEFA Super Cup",), L("Supercoupe d'Europe", "UEFA Super Cup")),
+    (102415, ("CONMEBOL Libertadores", "Copa Libertadores"), "Copa Libertadores"),
+    (317567, ("CONMEBOL Sudamericana", "Copa Sudamericana"), "Copa Sudamericana"),
+    # Angleterre
+    (11, ("Premier League", "English top division"), "Premier League"),
+    (1301426, ("The Emirates FA Cup", "Emirates FA Cup", "FA Cup"), "FA Cup"),
+    (1301427, ("Carabao Cup", "EFL Cup"), "Carabao Cup"),
     (1301428, ("FA Community Shield", "Community Shield"), "Community Shield"),
-    (12, ("Sky Bet Championship", "EFL Championship"), "Championship"),
-    (13, ("Sky Bet League One", "EFL League One", "League One"), "League One"),
-    (14, ("Sky Bet League Two", "EFL League Two", "League Two"), "League Two"),
-    (22, ("Bundesliga",), "Bundesliga"),
-    (1301410, ("DFB-Pokal", "DFB Cup"), "DFB-Pokal"),
-    (67, ("LALIGA", "LaLiga", "La Liga", "Spanish First Division"), "LaLiga"),
-    (1301422, ("Copa del Rey",), "Copa del Rey"),
-    (32, ("Serie A",), "Serie A"),
+    (12, ("Sky Bet Championship", "EFL Championship", "English 2nd tier"), "Championship"),
+    (13, ("Sky Bet League One", "EFL League One", "League One", "English 3rd tier"), "League One"),
+    (14, ("Sky Bet League Two", "EFL League Two", "League Two", "English 4th tier"), "League Two"),
+    (1301429, ("Vertu Trophy", "EFL Trophy"), "EFL Trophy"),
+    (109201, ("Enterprise National League",), "National League"),
+    # Espagne
+    (68, ("LALIGA HYPERMOTION", "LaLiga 2", "Spanish 2nd tier"), "LaLiga 2"),
+    (67, ("LALIGA", "LaLiga", "La Liga", "Spanish First Division", "Spanish top division"), "LaLiga"),
+    (1301422, ("Copa de Su Majestad el Rey", "Copa del Rey"), "Copa del Rey"),
+    (1301423, ("Supercopa de España",), "Supercopa"),
+    # Italie
+    (32, ("Serie A", "Italian Serie A", "Italian top division"), "Serie A"),
     (1301412, ("Coppa Italia",), "Coppa Italia"),
-    (16, ("Ligue 1",), "Ligue 1"),
+    (1301414, ("EA SPORTS FC Supercup", "Supercoppa Italiana"), "Supercoppa"),
+    (33, ("Serie BKT", "Serie B", "Italian 2nd tier"), "Serie B"),
+    (130906, ("Supercoppa di Lega di Prima",), "Supercoppa di Lega"),
+    # Allemagne
+    (22, ("Bundesliga", "German top division"), "Bundesliga"),
+    (1301410, ("DFB-Pokal", "DFB Cup"), "DFB-Pokal"),
+    (92030194, ("Franz-Beckenbauer-Supercup", "Franz Beckenbauer Supercup"), L("Supercoupe d'Allemagne", "Supercup")),
+    (23, ("2. Bundesliga", "German 2nd tier"), "2. Bundesliga"),
+    # France
+    (16, ("Ligue 1", "French top division"), "Ligue 1"),
+    (1301407, ("Coupe de France",), "Coupe de France"),
+    (109288, ("Trophée des Champions",), L("Trophée des champions", "Trophée des Champions")),
+    (17, ("Ligue 2", "French 2nd tier"), "Ligue 2"),
+    # Belgique, Pays-Bas, Portugal, Écosse, Turquie, Grèce
+    (1, ("Jupiler Pro League", "Belgian top division"), "Pro League"),
+    (1301404, ("Croky Cup", "Beker van België"), L("Coupe de Belgique", "Belgian Cup")),
+    (1301403, ("Volkswagen Supercup", "Pro League Supercup"), L("Supercoupe de Belgique", "Belgian Supercup")),
+    (29, ("VriendenLoterij Eredivisie", "Eredivisie", "Dutch top division"), "Eredivisie"),
+    (1301411, ("Eurojackpot KNVB Beker", "KNVB Beker"), "KNVB Beker"),
+    (120861, ("Johan Cruijff Schaal",), "Johan Cruijff Schaal"),
+    (61, ("Liga Portugal 2", "Portuguese 2nd tier"), "Liga Portugal 2"),
+    (60, ("Liga Portugal", "Portuguese top division"), "Liga Portugal"),
+    (1301421, ("Taça de Portugal",), "Taça de Portugal"),
+    (115065, ("Supertaça Cândido",), "Supertaça"),
+    (45, ("William Hill Premiership", "Scottish top division"), "Premiership"),
+    (1301430, ("Scottish Gas Men", "Scottish Cup"), "Scottish Cup"),
+    (1301431, ("Premier Sports Cup",), "Scottish League Cup"),
+    (130286, ("Trendyol Süper Lig", "Süper Lig", "Turkish top division"), "Süper Lig"),
+    (130284, ("Ziraat Türkiye Kupası", "Türkiye Kupası"), L("Coupe de Turquie", "Turkish Cup")),
+    (129650, ("Stoiximan Super League", "Greek top division"), L("Super League (Grèce)", "Greek Super League")),
+    # autres continents
+    (7920263, ("Roshn Saudi League", "ROSHN Saudi League", "Saudi Pro League"), "Saudi Pro League"),
+    (40, ("Major League Soccer",), "MLS"),
+    (102423, ("Brasileirão Série A",), "Brasileirão"),
+    (102427, ("Copa do Brasil",), "Copa do Brasil"),
 ]
+# mêmes débuts de nom, autre compétition (qualifications, jeunes, femmes) : jamais comptées
+IGNOREES = ["FIFA World Cup Q", "FIFA World Cup U", "UEFA European Championship Q", "UEFA European Championship U",
+            "UEFA Nations League B", "UEFA Nations League C", "UEFA Nations League D", "Premier League 2",
+            "Premier League Cup", "Premier League International", "CONMEBOL Libertadores Sub",
+            "CONMEBOL Libertadores Fem", "Copa do Brasil Sub", "Copa do Brasil de Futebol Fem", "Serie A Fem",
+            "Serie B Fem", "Coppa Italia Fem", "Coppa Italia Serie", "Coppa Italia di", "Major League Soccer All",
+            "Enterprise National League N", "Enterprise National League S"]
 VAR_PORTE = "kevatorvitrine"     # variables du BindingSetter (minuscules, comme celles de FM)
 # diagnostic (v3, affiché sous « pas encore de trophée ») : étape (1 lancé, 2 biographie reçue, 3 texte nettoyé,
 # 4 lecture, 5 fin de lecture, 6 écrit), mode de SubString (1 fin exclue, 2 incluse, 3 longueur, 9 inconnu),
 # lettres lues, phrases de titres, noms de compétition reconnus
 DIAG = [f"kevatordiag{k}" for k in range(1, 6)]
 VAR_TOTAL = "kevatortotal"   # v4 : nombre total de trophées (sans plafond), pour le menu de la partie en ligne
-DEBUTS = ["won the ", "win the ", "lifted the ", "claimed the ", "clinched the "]     # une phrase de titres commence
-FINS = [" finished ", " runners-up", " lost ", " reached "]             # …et s'arrête (finales perdues)
-ANNULE = [" Manager", " Player", " Team of", " Golden"]                 # après un nom : une récompense
+# une phrase de titres commence (texte, français ?)…
+DEBUTS = [("won the ", False), ("win the ", False), ("winning the ", False), ("lifted the ", False),
+          ("claimed the ", False), ("clinched the ", False), ("won Gold at the ", False), ("won gold at the ", False),
+          ("remport", True)]
+# …et s'arrête : finale perdue, montée, descente, médaille d'argent
+FINS = [" finished ", " runners-up", " runner-up", " lost ", " reached ", " promotion ", " promoted ", " relegation ",
+        " relegated ", " Silver ", " silver ", " bronze ", " Bronze ", " shortlisted ",
+        " terminé", " fini ", " relégué", " promu", " l'argent", " l’argent", " perdu "]
+# après un nom de compétition : une récompense
+ANNULE = [" Manager", " Head Coach", " Coach", " Player", " Young", " Team of", " Golden", " Goal", " Top ", " Best "]
+# nombre écrit juste avant « times », « occasions », « fois », « reprises » (en chiffres aussi)
+NOMBRES = {2: ("two", "deux"), 3: ("three", "trois"), 4: ("four", "quatre"), 5: ("five", "cinq"), 6: ("six",),
+           7: ("seven", "sept"), 8: ("eight", "huit"), 9: ("nine", "neuf"), 10: ("ten", "dix"), 11: (), 12: ()}
 
 
 def var_comp(comp):
+    """variable de l'interrupteur d'une compétition : 0 à VARIANTES"""
     return f"kevatorvit{comp}"
 
 
-VARIANTES = 10          # variante k = k trophées (la dernière : « 10+ »)
-EMPILES = 5             # images superposées au plus
+def var_nombre(comp):
+    """variable du vrai nombre de victoires (sans plafond), écrit sous les trophées"""
+    return f"kevatornb{comp}"
+
+
+VARIANTES = 5           # variante k = k trophées empilés (5 au plus, demande du joueur) ; le vrai nombre est dessous
 IMG_L, IMG_H, CHEVAUCHE = 54, 70, -34     # px ; CHEVAUCHE : marge gauche des images suivantes
 OR = (0.85, 0.66, 0.22)
 
@@ -336,12 +408,14 @@ def graphe_lecteur(cible, modeles):
     e_ch = G.entree("Binding", "SI.Bindable.BindingPath")
     B = lambda n: G.variable(n, "System.Boolean")  # noqa: E731
     I = lambda n: G.variable(n, "System.Int32")    # noqa: E731
-    fini, phrase, serie, termine, besoin, longueur = (B(n) for n in (
-        "Fini", "InSentence", "HasRun", "Done", "NeedName", "LengthMode"))
-    cand, cur, jetons, mode, decal, un, pi, pc, an_a, an_b, total, nphr, nnom, brut = (I(n) for n in (
-        "Candidate", "Current", "Tokens", "Mode", "EndShift", "One", "BaseI", "BaseC", "YearA", "YearB", "Total",
-        "Sentences", "Names", "Raw"))
-    y1, y2 = G.variable("Year1", "System.String"), G.variable("Year2", "System.String")
+    S = lambda n: G.variable(n, "System.String")   # noqa: E731
+    fini, phrase, termine, besoin, longueur, suivies, gagne, attente, francais, trouve, dedans = (B(n) for n in (
+        "Fini", "InSentence", "Done", "NeedName", "LengthMode", "Consecutive", "WonSeen", "NextConsecutive", "French",
+        "Known", "Inside"))
+    cand, cur, annees_lues, mode, decal, un, pi, pc, total, nphr, nnom, brut, fois, gain, nvus, pos, pb = (
+        I(n) for n in ("Candidate", "Current", "Years", "Mode", "EndShift", "One", "BaseI", "BaseC", "Total",
+                       "Sentences", "Names", "Raw", "Times", "Gain", "KnownCount", "Position", "PositionB"))
+    y1, y2, an, vus = S("Year1"), S("Year2"), S("Year"), S("KnownTitles")
     compte = [I(f"Count{k}") for k in range(len(COMPETITIONS))]
 
     entree, E = G.entrees()
@@ -349,6 +423,11 @@ def graphe_lecteur(cible, modeles):
 
     def etape(n):
         return G.ecrire(T, DIAG[0], n)
+
+    def nombre_texte(entier):
+        d = G.noeud("NumericVisualFunctionLibrary_IntToString_string_int")
+        G.src(d["m_dataInV"], entier)
+        return d["m_dataOutString"]
 
     lien = G.noeud("BindNode")
     G.src(lien["m_bindingBagDataInputSocket"], E["BindingBag"])
@@ -372,8 +451,8 @@ def graphe_lecteur(cible, modeles):
         G.src(d["m_dataInRemoveEmbeddedData"], propre)
         return d
 
-    # texte propre (sans les liens cachés de FM : noms cliquables), puis " " + texte + FIN… : « the » au tout début
-    # se lit « _the_ » ; aucune lecture ne dépasse jamais la fin (FIN arrête la boucle) ; pas de biographie : vide
+    # texte propre (sans les liens cachés de FM : noms cliquables), puis " " + texte + FIN… ; aucune lecture ne dépasse
+    # jamais la fin (FIN arrête la boucle) ; pas de biographie : texte vide
     vide = G.concat(cast["m_dataOutStringValue"], "")
     propre = sub(vide["m_dataOutString"], 0, 1000000, 1)
     debut = G.concat(" ", propre["m_dataOutString"])
@@ -387,8 +466,12 @@ def graphe_lecteur(cible, modeles):
     b_in = G.go(b_ex["m_execOutFalse"], G.si(G.egal(etalon["m_dataOutString"], "cde")))
     b_lg = G.go(b_in["m_execOutFalse"], G.si(G.egal(etalon["m_dataOutString"], "cdef")))
     G.suite(b_lg["m_execOutFalse"], G.ecrire(T, DIAG[1], 9), G.ecrire(T, VAR_PORTE, 0))
-    remise = [G.set(v, False) for v in (fini, phrase, serie, termine, besoin)] + \
-             [G.set(v, -1) for v in (cand, cur)] + [G.set(v, 0) for v in [jetons, mode, total, nphr, nnom, brut] + compte]
+    # titres déjà comptés : une suite de fiches de 6 lettres (n° de compétition + 10, année), la 1re est vide
+    fiche0 = G.concat("---", "---")
+    remise = [G.set(v, False) for v in (fini, phrase, suivies, termine, besoin, gagne, attente, francais)] + \
+             [G.set(v, -1) for v in (cand, cur)] + \
+             [G.set(v, 0) for v in [annees_lues, mode, total, nphr, nnom, brut, fois, gain] + compte] + \
+             [G.set(nvus, 1), fiche0, G.set(vus, fiche0["m_dataOutString"])]
     lecture = G.boucle(TOURS)
     for sortie, (dec, u, lg, code) in ((b_ex["m_execOutTrue"], (0, 1, False, 1)),
                                        (b_in["m_execOutTrue"], (-1, 1, False, 2)),
@@ -408,62 +491,94 @@ def graphe_lecteur(cible, modeles):
         """texte[Candidate : Candidate+n] (BaseC = Candidate, ou 0)"""
         return sub(TEXTE, G.get(cand), G.plus(G.plus(G.get(pc), n), G.get(decal)))
 
+    def parmi(sortie, cas):
+        """essaie les mots l'un après l'autre : cas = [(mot, nœud à exécuter)] ; un seul texte lu par longueur ;
+        renvoie la sortie « aucun »"""
+        for n in sorted({len(m) for m, _ in cas}):
+            lu = G.go(sortie, mi(-n, n))
+            sortie = G.e_out(lu)
+            for mot, noeud in cas:
+                if len(mot) == n:
+                    b = G.go(sortie, G.si(G.egal(lu["m_dataOutString"], mot)))
+                    G.go(b["m_execOutTrue"], noeud)
+                    sortie = b["m_execOutFalse"]
+        return sortie
+
     # ===== « fin de compétition » (D) : ajoute ses victoires à son compteur, remet à zéro, puis (NeedName) lit le
     # nom qui commence à Candidate, ou (Done) écrit les résultats =====
     c_d = G.compare(SUPERIEUR, G.get(cur), -1)
     D = c_d
     b_d = G.chaine(c_d, G.si(c_d["m_dataOutBoolean"]))
-    zero = [G.set(cur, -1), G.set(jetons, 0), G.set(mode, 0), G.set(serie, False)]
+    zero = [G.set(cur, -1), G.set(annees_lues, 0), G.set(mode, 0), G.set(suivies, False), G.set(fois, 0),
+            G.set(gain, 0)]
     G.chaine(*zero)
     G.go(b_d["m_execOutFalse"], zero[0])
     b_fait = G.go(G.e_out(zero[-1]), G.si(G.get(termine)))
     b_besoin = G.go(b_fait["m_execOutFalse"], G.si(G.get(besoin)))
-    # « consecutively between A and B » : B - A + 1 victoires au lieu des 2 années lues
-    b_serie = G.go(b_d["m_execOutTrue"], G.si(G.get(serie)))
-    annees = G.boucle(300)
-    G.suite(b_serie["m_execOutTrue"], G.set(an_a, 0), G.set(an_b, 0), annees)
-    k = annees["m_dataOutBodyPin0"]
-    an = G.noeud("NumericVisualFunctionLibrary_IntToString_string_int")
-    G.src(an["m_dataInV"], G.plus(k, 1900))
-    b_k1 = G.corps(annees, G.si(G.egal(an["m_dataOutString"], G.get(y1))))
-    b_k2 = G.si(G.egal(an["m_dataOutString"], G.get(y2)))
-    G.suite(b_k1["m_execOutTrue"], G.set(an_a, k), b_k2)
-    G.go(b_k1["m_execOutFalse"], b_k2)
-    G.go(b_k2["m_execOutTrue"], G.set(an_b, k))
-    ajuste = G.go(G.e_out(annees), G.set(jetons, G.plus(G.moins(G.get(jetons), 2),
-                                                          G.plus(G.moins(G.get(an_b), G.get(an_a)), 1))))
-    c0 = G.compare(EGAL, G.get(jetons), 0)         # nommée sans année : 1 victoire
-    G.go(b_serie["m_execOutFalse"], c0)
-    G.go(G.e_out(ajuste), c0)
-    b0 = G.chaine(c0, G.si(c0["m_dataOutBoolean"]))
+    # sans année : « three times » / « on three occasions » = 3, rien = 1 ; « 4 times between A and B » : A et B sont
+    # déjà comptées, il en reste 4 - 2
+    ajout0 = G.compare(EGAL, G.get(cur), 0)
+    c_sans = G.go(b_d["m_execOutTrue"], G.compare(EGAL, G.get(annees_lues), 0))
+    b_sans = G.chaine(c_sans, G.si(c_sans["m_dataOutBoolean"]))
+    c_fois = G.go(b_sans["m_execOutTrue"], G.compare(SUPERIEUR, G.get(fois), 0))
+    b_fois = G.chaine(c_fois, G.si(c_fois["m_dataOutBoolean"]))
+    G.suite(b_fois["m_execOutTrue"], G.set(gain, G.get(fois)), ajout0)
+    G.suite(b_fois["m_execOutFalse"], G.set(gain, 1), ajout0)
+    b_suiv = G.go(b_sans["m_execOutFalse"], G.si(G.get(suivies)))
+    G.go(b_suiv["m_execOutTrue"], ajout0)
+    c_m3 = G.go(b_suiv["m_execOutFalse"], G.compare(EGAL, G.get(mode), 3))
+    b_m3 = G.chaine(c_m3, G.si(c_m3["m_dataOutBoolean"]))
+    G.go(b_m3["m_execOutFalse"], ajout0)
+    c_plus = G.go(b_m3["m_execOutTrue"], G.compare(SUPERIEUR, G.get(fois), 2))
+    b_plus = G.chaine(c_plus, G.si(c_plus["m_dataOutBoolean"]))
+    G.suite(b_plus["m_execOutTrue"], G.set(gain, G.plus(G.get(gain), G.moins(G.get(fois), 2))), ajout0)
+    G.go(b_plus["m_execOutFalse"], ajout0)
     sortie = None
     for n in range(len(COMPETITIONS)):
-        cn = G.compare(EGAL, G.get(cur), n)
-        if sortie is None:
-            G.suite(b0["m_execOutTrue"], G.set(jetons, 1), cn)
-            G.go(b0["m_execOutFalse"], cn)
-        else:
-            G.go(sortie, cn)
+        cn = ajout0 if sortie is None else G.go(sortie, G.compare(EGAL, G.get(cur), n))
         bn = G.chaine(cn, G.si(cn["m_dataOutBoolean"]))
-        G.suite(bn["m_execOutTrue"], G.set(compte[n], G.plus(G.get(compte[n]), G.get(jetons))), zero[0])
+        G.suite(bn["m_execOutTrue"], G.set(compte[n], G.plus(G.get(compte[n]), G.get(gain))), zero[0])
         sortie = bn["m_execOutFalse"]
     G.go(sortie, zero[0])
 
-    # ===== le nom qui commence à Candidate, reconnu par son début (COMPETITIONS) =====
-    b_lc = G.go(b_besoin["m_execOutTrue"], G.chaine(G.set(besoin, False), G.si(G.get(longueur))))
+    # ===== le nom qui commence à Candidate, reconnu par son début (IGNOREES d'abord, puis COMPETITIONS) =====
+    b_lc = G.suite(b_besoin["m_execOutTrue"], G.set(besoin, False), G.si(G.get(longueur)))
+    refus = G.set(attente, False)
+    G.chaine(refus, G.set(cur, -1))
     sortie = None
-    for n, (_comp, debuts, _nom) in enumerate(COMPETITIONS):
-        for nom in debuts:
-            m = mc(len(nom))
-            if sortie is None:
-                G.suite(b_lc["m_execOutTrue"], G.set(pc, 0), m)
-                G.suite(b_lc["m_execOutFalse"], G.set(pc, G.get(cand)), m)
-            else:
-                G.go(sortie, m)
-            bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], nom)))
-            G.suite(bm["m_execOutTrue"], G.set(cur, n), G.set(nnom, G.plus(G.get(nnom), 1)))
-            sortie = bm["m_execOutFalse"]
-    G.go(sortie, G.set(cur, -1))
+    for n, nom in [(None, x) for x in IGNOREES] + [(n, x) for n, c in enumerate(COMPETITIONS) for x in c[1]]:
+        m = mc(len(nom))
+        if sortie is None:
+            G.suite(b_lc["m_execOutTrue"], G.set(pc, 0), m)
+            G.suite(b_lc["m_execOutFalse"], G.set(pc, G.get(cand)), m)
+        else:
+            G.go(sortie, m)
+        bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], nom)))
+        if n is None:
+            G.go(bm["m_execOutTrue"], refus)
+        else:   # « won consecutive … titles between A and B » : la suite d'années est annoncée avant le nom
+            G.suite(bm["m_execOutTrue"], G.set(cur, n), G.set(nnom, G.plus(G.get(nnom), 1)),
+                    G.set(suivies, G.get(attente)), G.set(attente, False))
+        sortie = bm["m_execOutFalse"]
+    G.go(sortie, refus)
+
+    # ===== « une année » (R) : la fiche (Current, Year) est comptée une seule fois, même si FM l'écrit deux fois =====
+    prefixe = G.concat(nombre_texte(G.plus(G.get(cur), 10)), G.get(an))
+    R = prefixe
+    cherche = G.boucle(G.get(nvus))
+    b_r = G.si(G.get(longueur))
+    G.chaine(prefixe, G.set(trouve, False), G.set(pos, 0), G.set(pb, 0), cherche)
+    fiche = G.corps(cherche, sub(G.get(vus), G.get(pos), G.plus(G.plus(G.get(pb), 6), G.get(decal))))
+    b_v = G.chaine(fiche, G.si(G.egal(fiche["m_dataOutString"], prefixe["m_dataOutString"])))
+    avance = G.set(pos, G.plus(G.get(pos), 6))
+    G.suite(b_v["m_execOutTrue"], G.set(trouve, True), avance)
+    G.go(b_v["m_execOutFalse"], avance)
+    G.chaine(avance, b_r)
+    G.go(b_r["m_execOutFalse"], G.set(pb, G.get(pos)))
+    b_neuf = G.go(G.e_out(cherche), G.si(G.get(trouve)))
+    ajoute = G.go(b_neuf["m_execOutFalse"], G.concat(G.get(vus), prefixe["m_dataOutString"]))
+    G.chaine(ajoute, G.set(vus, ajoute["m_dataOutString"]), G.set(nvus, G.plus(G.get(nvus), 1)),
+             G.set(gain, G.plus(G.get(gain), 1)))
 
     # ===== corps de la boucle : la lettre n° i =====
     b_fini = G.corps(lecture, G.si(G.get(fini)))
@@ -474,78 +589,117 @@ def graphe_lecteur(cible, modeles):
     b_bout = G.chaine(s1, G.si(G.egal(s1["m_dataOutString"], FIN)))
     G.suite(b_bout["m_execOutTrue"], G.set(fini, True), G.ecrire(T, DIAG[2], G.moins(i, 1)))
     b_phrase = G.go(b_bout["m_execOutFalse"], G.si(G.get(phrase)))
-    # hors d'une phrase de titres : « won the », « lifted the »… la commencent
-    sortie = b_phrase["m_execOutFalse"]
+    # « won consecutive Premier League titles… » : le nom suit directement
+    suite_de = [G.set(phrase, True), G.set(francais, False), G.set(attente, True), G.set(besoin, True)]
+    G.chaine(*suite_de, D)
+    # -- hors d'une phrase de titres : DEBUTS la commencent --
+    b_p0 = G.go(b_phrase["m_execOutFalse"], G.si(G.egal(s1["m_dataOutString"], ".")))
+    G.go(b_p0["m_execOutTrue"], G.set(gagne, False))
+    sortie = b_p0["m_execOutFalse"]
     lettres = {}
-    for mot in DEBUTS:
-        lettres.setdefault(mot[0], []).append(mot)
+    for mot, fr in DEBUTS + [("won ", None), ("consecutive ", None)]:
+        lettres.setdefault(mot[0], []).append((mot, fr))
     for lettre, mots in lettres.items():
         bl = G.go(sortie, G.si(G.egal(s1["m_dataOutString"], lettre)))
-        dedans = bl["m_execOutTrue"]
-        for mot in mots:
-            m = G.go(dedans, mi(0, len(mot)))
+        ici = bl["m_execOutTrue"]
+        for mot, fr in mots:
+            m = G.go(ici, mi(0, len(mot)))
             bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
-            # le « the » de « won the » est lu juste après par la règle « the » (le nom qui suit) : rien d'autre ici
-            G.suite(bm["m_execOutTrue"], G.set(phrase, True), G.set(nphr, G.plus(G.get(nphr), 1)))
-            dedans = bm["m_execOutFalse"]
+            if mot == "won ":
+                G.go(bm["m_execOutTrue"], G.set(gagne, True))
+            elif mot == "consecutive ":
+                bg = G.go(bm["m_execOutTrue"], G.si(G.get(gagne)))
+                G.suite(bg["m_execOutTrue"], G.set(cand, G.plus(i, len(mot))), suite_de[0])
+            else:   # l'article de « won the » est lu juste après par la règle des articles (le nom qui suit)
+                G.suite(bm["m_execOutTrue"], G.set(phrase, True), G.set(gagne, True), G.set(francais, fr),
+                        G.set(nphr, G.plus(G.get(nphr), 1)))
+            ici = bm["m_execOutFalse"]
         sortie = bl["m_execOutFalse"]
-    # dans la phrase : fin de phrase = le point (sauf « 1. FC », « 2. Bundesliga », « 3. Liga ») ou FINS
-    fin_phrase = [G.set(phrase, False), G.set(besoin, False)]
+    # -- dans la phrase : fin = le point (sauf « 1. FC », « 2. Bundesliga », « 3. Liga ») ou FINS --
+    fin_phrase = [G.set(phrase, False), G.set(besoin, False), G.set(gagne, False)]
     G.chaine(*fin_phrase, D)
     b_point = G.go(b_phrase["m_execOutTrue"], G.si(G.egal(s1["m_dataOutString"], ".")))
-    s2 = G.go(b_point["m_execOutTrue"], mi(-2, 2))
-    ou1, ou2 = G.noeud("GeneralVisualFunction_OR"), G.noeud("GeneralVisualFunction_OR")
-    G.src(ou1["m_dataInA"], G.egal(s2["m_dataOutString"], " 1"))
-    G.src(ou1["m_dataInB"], G.egal(s2["m_dataOutString"], " 2"))
-    G.src(ou2["m_dataInA"], ou1["m_dataOutBoolean"])
-    G.src(ou2["m_dataInB"], G.egal(s2["m_dataOutString"], " 3"))
-    b_abr = G.chaine(s2, ou1, ou2, G.si(ou2["m_dataOutBoolean"]))
-    G.go(b_abr["m_execOutFalse"], fin_phrase[0])
-    # « the » : la compétition d'avant est finie, une autre commence juste après
-    s5 = G.go(b_point["m_execOutFalse"], mi(0, 5))
-    G.go(b_abr["m_execOutTrue"], s5)
-    b_the = G.chaine(s5, G.si(G.egal(s5["m_dataOutString"], " the ")))
-    G.suite(b_the["m_execOutTrue"], G.set(cand, G.plus(i, 5)), G.set(besoin, True), D)
-    # après une espace : fin de phrase (« finished runners-up »…), « consecutively », une année
-    b_sp = G.go(b_the["m_execOutFalse"], G.si(G.egal(s1["m_dataOutString"], " ")))
-    sortie = b_sp["m_execOutTrue"]
-    for mot in FINS:
-        m = G.go(sortie, mi(0, len(mot)))
-        bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
-        G.go(bm["m_execOutTrue"], fin_phrase[0])
-        sortie = bm["m_execOutFalse"]
-    c_cur = G.go(sortie, G.compare(SUPERIEUR, G.get(cur), -1))
+    muet = G.set(besoin, False)
+    G.go(parmi(b_point["m_execOutTrue"], [(f" {k}", muet) for k in (1, 2, 3)]), fin_phrase[0])
+    # -- après une espace : les mots qui comptent, rangés par leur 1re lettre --
+    # article : la compétition d'avant est finie, une autre commence juste après
+    def nom_suit(mot):
+        n = G.set(cand, G.plus(i, len(mot)))
+        G.chaine(n, G.set(besoin, True), D)
+        return n
+
+    def article_fr(mot):   # « avec la Juventus », « Coupe de la Ligue » : pas une nouvelle compétition
+        b = G.si(G.get(francais))
+        G.go(parmi(b["m_execOutTrue"], [(" avec", muet), (" de", muet)]), nom_suit(mot))
+        return b
+
+    # « 4 times », « three occasions », « trois fois » : le nombre est juste avant
+    nombre, cas = G.set(fois, 0), []
+    for k, mots in NOMBRES.items():
+        trouve_k = G.set(fois, k)
+        cas += [(f" {x}", trouve_k) for x in (str(k), *mots)]
+    parmi(G.e_out(nombre), cas)
+    # « Premier League Manager of the Month »… : une récompense, pas la compétition
+    annule = G.compare(EGAL, G.get(annees_lues), 0)
+    b_ann = G.chaine(annule, G.si(annule["m_dataOutBoolean"]))
+    G.go(b_ann["m_execOutTrue"], zero[0])
+    G.go(b_ann["m_execOutFalse"], D)
+    # une année : seule, 1re ou 2e de « between A and B »
+    c_cur = G.compare(SUPERIEUR, G.get(cur), -1)
     b_cur = G.chaine(c_cur, G.si(c_cur["m_dataOutBoolean"]))
-    # « Premier League Manager of the Month »… : une récompense, pas la compétition -> annulée
-    sortie = b_cur["m_execOutTrue"]
-    for mot in ANNULE:
-        m = G.go(sortie, mi(0, len(mot)))
-        bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
-        G.suite(bm["m_execOutTrue"], G.set(cur, -1), G.set(jetons, 0), G.set(mode, 0), G.set(serie, False))
-        sortie = bm["m_execOutFalse"]
-    s14 = G.go(sortie, mi(0, 14))
-    b_cons = G.chaine(s14, G.si(G.egal(s14["m_dataOutString"], " consecutively")))
-    G.go(b_cons["m_execOutTrue"], G.set(mode, 1))
-    s3 = G.go(b_cons["m_execOutFalse"], mi(0, 3))
-    ou = G.noeud("GeneralVisualFunction_OR")
-    G.src(ou["m_dataInA"], G.egal(s3["m_dataOutString"], " 20"))
-    G.src(ou["m_dataInB"], G.egal(s3["m_dataOutString"], " 19"))
-    b_an = G.chaine(s3, ou, G.si(ou["m_dataOutBoolean"]))
+    a1 = G.go(b_cur["m_execOutTrue"], mi(1, 4))
     cm1 = G.compare(EGAL, G.get(mode), 1)
-    G.suite(b_an["m_execOutTrue"], G.set(jetons, G.plus(G.get(jetons), 1)), cm1)
+    G.chaine(a1, G.set(an, a1["m_dataOutString"]), G.set(annees_lues, G.plus(G.get(annees_lues), 1)), cm1)
     b_m1 = G.chaine(cm1, G.si(cm1["m_dataOutBoolean"]))
-    a1 = G.go(b_m1["m_execOutTrue"], mi(1, 4))
-    G.chaine(a1, G.set(y1, a1["m_dataOutString"]), G.set(mode, 2))
+    G.suite(b_m1["m_execOutTrue"], G.set(y1, G.get(an)), G.set(mode, 2), R)
     cm2 = G.go(b_m1["m_execOutFalse"], G.compare(EGAL, G.get(mode), 2))
     b_m2 = G.chaine(cm2, G.si(cm2["m_dataOutBoolean"]))
-    a2 = G.go(b_m2["m_execOutTrue"], mi(1, 4))
-    G.chaine(a2, G.set(y2, a2["m_dataOutString"]), G.set(mode, 3), G.set(serie, True))
+    G.go(b_m2["m_execOutFalse"], R)
+    b_c2 = G.suite(b_m2["m_execOutTrue"], G.set(mode, 3), G.si(G.get(suivies)))
+    G.go(b_c2["m_execOutFalse"], R)
+    # « consecutively between A and B » : toutes les années entre les deux, puis B
+    remplit = G.boucle(300)
+    G.suite(b_c2["m_execOutTrue"], G.set(y2, G.get(an)), G.set(dedans, False), remplit)
+    entre = nombre_texte(G.plus(remplit["m_dataOutBodyPin0"], 1900))
+    b_b = G.corps(remplit, G.si(G.egal(entre, G.get(y2))))
+    G.go(b_b["m_execOutTrue"], G.set(dedans, False))
+    b_i = G.go(b_b["m_execOutFalse"], G.si(G.get(dedans)))
+    G.suite(b_i["m_execOutTrue"], G.set(an, entre), R)
+    b_a = G.go(b_i["m_execOutFalse"], G.si(G.egal(entre, G.get(y1))))
+    G.go(b_a["m_execOutTrue"], G.set(dedans, True))
+    G.suite(G.e_out(remplit), G.set(an, G.get(y2)), R)
+
+    attendu = G.si(G.get(gagne))
+    G.suite(attendu["m_execOutTrue"], G.set(cand, G.plus(i, len(" consecutive "))), suite_de[0])
+    actions = [(m, fin_phrase[0]) for m in FINS] + [(" the ", nom_suit(" the ")), (" consecutive ", attendu),
+                                                    (" won ", G.set(gagne, True))]
+    actions += [(m, article_fr(m)) for m in (" la ", " le ", " les ", " l'", " l’")]
+    s_suiv, s_entre = G.set(suivies, True), G.set(mode, 1)
+    actions += [(m, s_suiv) for m in (" consecutively", " in a row", " consécutivement", " de suite")]
+    actions += [(m, s_entre) for m in (" between ", " entre ")]
+    actions += [(m, nombre) for m in (" times", " occasions", " fois", " reprises")]
+    actions += [(m, annule) for m in ANNULE] + [(m, c_cur) for m in (" 20", " 19")]
+    b_sp = G.go(b_point["m_execOutFalse"], G.si(G.egal(s1["m_dataOutString"], " ")))
+    s2 = G.go(b_sp["m_execOutTrue"], mi(1, 1))
+    sortie = G.e_out(s2)
+    for lettre in dict.fromkeys(m[1] for m, _ in actions):
+        bl = G.go(sortie, G.si(G.egal(s2["m_dataOutString"], lettre)))
+        ici = bl["m_execOutTrue"]
+        for mot, noeud in actions:      # l'ordre compte : « l'argent » (FINS) avant « l' »
+            if mot[1] != lettre:
+                continue
+            m = G.go(ici, mi(0, len(mot)))
+            bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
+            G.go(bm["m_execOutTrue"], noeud)
+            ici = bm["m_execOutFalse"]
+        sortie = bl["m_execOutFalse"]
 
     # ===== après la boucle : dernière compétition, puis les résultats dans les variables du BindingSetter =====
     G.suite(G.e_out(lecture), G.set(termine, True), D)
     sortie = G.e_out(G.go(b_fait["m_execOutTrue"], etape(5)))
     for n, (comp, _debuts, _nom) in enumerate(COMPETITIONS):
-        ajout = G.go(sortie, G.set(brut, G.plus(G.get(brut), G.get(compte[n]))))
+        nb_ecrit = G.go(sortie, G.ecrire(T, var_nombre(comp), G.get(compte[n])))
+        ajout = G.go(G.e_out(nb_ecrit), G.set(brut, G.plus(G.get(brut), G.get(compte[n]))))
         cmax = G.go(G.e_out(ajout), G.compare(SUPERIEUR, G.get(compte[n]), VARIANTES))
         b_max = G.chaine(cmax, G.si(cmax["m_dataOutBoolean"]))
         ecrit = G.ecrire(T, var_comp(comp), G.get(compte[n]))
@@ -687,8 +841,8 @@ class Pieces:
         r = self._copie(t, self.s_set, self.reglage, parent, nom)
         sd = t.sd(r)
         sd["ValueVariables"] = [{"m_name": v, "m_scopeValue": {"m_serializedData": "Int|0|"}}
-                                for v in [VAR_PORTE] + [var_comp(c) for c, _d, _n in COMPETITIONS] + DIAG +
-                                [VAR_TOTAL]]
+                                for v in [VAR_PORTE, VAR_TOTAL] + DIAG +
+                                [f(c) for c, _d, _n in COMPETITIONS for f in (var_comp, var_nombre)]]
         sd["ReferenceVariables"] = []
         sd["ValueVariables_UxmlAttributeFlags"] = sd["ReferenceVariables_UxmlAttributeFlags"] = 1
         f = copy.deepcopy(self.s_set.sd(self.reglage)["BindFunction"][0])
@@ -746,21 +900,31 @@ def diagnostic(t, ve, corps, parent):
         t.styles.style(t, n, {**style, "margin-left": 4, "margin-right": 4})
 
 
+def nombre(t, modele, parent, variable, classes, css):
+    """un nombre lu directement dans une variable du BindingSetter"""
+    n = text_direct(t, modele, parent, variable)
+    for c in list(t.children(n)):
+        t.remove(c)
+    t.sd(n)["name"], t.sd(n)["name_UxmlAttributeFlags"] = "", 0
+    t.elem(n)["m_Classes"], t.elem(n)["m_RuleIndex"] = list(classes), -1
+    t.styles.style(t, n, {"margin-top": 0, "margin-bottom": 0, **css})
+    return n
+
+
 def tuile(t, P, ve, txt, parent, comp, nom):
-    """interrupteur d'une compétition : variante 0 vide, variante k = k trophées empilés + « k » + nom"""
+    """interrupteur d'une compétition : variante 0 vide, variante k = k trophées empilés + le vrai nombre + le nom"""
     sw = P.interrupteur(t, parent, var_comp(comp), f"{PREFIXE}-c{comp}")
     boite(t, ve, sw, {"width": 0, "height": 0})
     for k in range(1, VARIANTES + 1):
         col = boite(t, ve, sw, {"align-items": "center", "flex-shrink": 0, "margin-right": 22, "margin-bottom": 16})
         pile = boite(t, ve, col, {"flex-direction": "row", "align-items": "flex-end", "height": IMG_H,
                                   "flex-shrink": 0})
-        m = min(k, EMPILES)
-        for j in range(m):   # les plus anciens derrière, un peu effacés ; le dernier devant, net
+        for j in range(k):   # les plus anciens derrière, un peu effacés ; le dernier devant, net
             P.image(t, pile, comp, {"width": IMG_L, "height": IMG_H, "min-width": IMG_L, "min-height": IMG_H,
-                                    "flex-shrink": 0, "opacity": round(0.45 + 0.55 * (j + 1) / m, 2),
+                                    "flex-shrink": 0, "opacity": round(0.45 + 0.55 * (j + 1) / k, 2),
                                     **({"margin-left": CHEVAUCHE} if j else {})})
-        texte(t, txt, col, f"{k}+" if k == VARIANTES else str(k), ["body-md", "global-text-primary"],
-              {"font-size": 18, "color": (*OR, 1.0), "margin-top": 6, "-unity-text-align": "middle-center"})
+        nombre(t, txt, col, var_nombre(comp), ["body-md", "global-text-primary"],
+               {"font-size": 18, "color": (*OR, 1.0), "margin-top": 6, "-unity-text-align": "middle-center"})
         texte(t, txt, col, nom, ["body-sm-strong", "global-text-secondary"],
               {"font-size": 12, "max-width": 130, "-unity-text-align": "middle-center"})
     return sw
@@ -787,13 +951,15 @@ def construire(modele, t):
     carte = boite(t, ve, porte, {"flex-shrink": 0, "padding": 16, "border-radius": 12,
                                  "background-color": (*OR, 0.06), "border-top-width": 1, "border-bottom-width": 1,
                                  "border-left-width": 1, "border-right-width": 1, "border-color": (*OR, 0.22)})
-    texte(t, corps, carte, L("Palmarès", "Honours"), ["body-md", "global-text-primary"],
-          {"font-size": 18, "color": (*OR, 1.0), "margin-bottom": 14})
+    titre = boite(t, ve, carte, {"flex-direction": "row", "align-items": "flex-end", "margin-bottom": 14})
+    texte(t, corps, titre, L("Palmarès", "Honours"), ["body-md", "global-text-primary"],
+          {"font-size": 18, "color": (*OR, 1.0)})
+    nombre(t, corps, titre, VAR_TOTAL, ["body-md", "global-text-primary"], {"font-size": 18, "margin-left": 10})
     grille = boite(t, ve, carte, {"flex-direction": "row", "flex-wrap": "wrap", "align-items": "flex-end"})
     for comp, _debuts, nom in COMPETITIONS:
         tuile(t, P, ve, corps, grille, comp, nom)
     return [f"{modele} : vitrine des trophées sous la biographie ({len(COMPETITIONS)} compétitions, "
-            f"jusqu'à {EMPILES} trophées empilés) (v{VERSION})"]
+            f"jusqu'à {VARIANTES} trophées empilés) (v{VERSION})"]
 
 
 UTILISATEURS = ["kevator_vitrine", "kevator_classement_en_ligne"]   # options qui se servent des 2 fonctions

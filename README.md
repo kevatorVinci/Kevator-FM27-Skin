@@ -6,12 +6,12 @@ Chaque ajout s'active ou se retire avec une case à cocher, dans une petite fen�
 | Ajout | Ce que ça change dans le jeu |
 |---|---|
 | Compétitions : trophée en grand | Le trophée de la compétition en grand, à droite de l'en-tête de ses pages |
-| Compétitions : fond officiel + trophée en filigrane | Fond officiel de la compétition (Premier League bleu ciel…), trophée en fond discret |
-| Vacances : stats de mon championnat | Écran Traitement : actualité et calendrier en haut, meilleurs buteurs / passeurs / équipes de mon championnat en bas |
-| Page club : compo type d'abord | Bloc « Équipe première » : composition probable (maillots, noms cliquables), l'effectif en 2e onglet |
-| Compétition : équipe de la semaine | Page Stats d'une compétition : l'équipe de la semaine sur un terrain, au-dessus des stats |
-| Fiche manager : palmarès en premier | Vue d'ensemble d'un manager : jalons de carrière (titres, récompenses) en haut |
-| Palmarès : trophées et récompenses | Page des jalons et ma page Historique : bandeau Palmarès, badge trophée / médaille sur chaque titre et récompense |
+| Compétitions : fond officiel + trophée | Fond officiel de la compétition (Premier League bleu ciel…), trophée en fond discret |
+| Compétitions : équipe de la semaine | Page Stats d'une compétition : équipe de la semaine sur un terrain, joueur et manager du mois |
+| Page club : compo type d'abord | Le 11 probable sur un terrain en hauteur ; effectif, « À propos », budget et finances dans le 2e onglet |
+| Vacances : prochains matchs et adversaire | Écran Traitement : mes prochains matchs, mon prochain adversaire, stats et classement de mon championnat |
+| Biographie : vitrine des trophées | Sous la biographie des coachs et des joueurs : les vrais trophées gagnés, empilés, avec le nombre de victoires (jeu en français ou en anglais) |
+| Partie en ligne : titres de chaque manager | Menu FM d'une partie en ligne : trophées et récompenses sous chaque nom |
 
 ## Il faut
 
@@ -37,6 +37,9 @@ effacer Kevator :
 1. Ferme Football Manager.
 2. Double-clique de nouveau sur **`Installer Kevator.bat`**.
 3. Dans la fenêtre Kevator, clique sur **Remettre après une mise à jour**.
+
+Pour passer à une nouvelle version de Kevator : même chose, puis clique sur **Appliquer** (il met à jour les ajouts déjà
+posés).
 
 ## Retirer
 

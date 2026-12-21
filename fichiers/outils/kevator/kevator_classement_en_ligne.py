@@ -22,7 +22,7 @@ from notes_installations import text_direct, text_static  # noqa: E402
 from langue import texte as L  # noqa: E402
 import kevator_vitrine as kv  # noqa: E402
 
-VERSION = 2
+VERSION = 3
 PREFIXE = "UIPickerKevatorEnLigne"
 MODELE = "GameStatusFMMenuRow"
 OR, ARGENT = (0.85, 0.66, 0.22), (0.72, 0.74, 0.82)

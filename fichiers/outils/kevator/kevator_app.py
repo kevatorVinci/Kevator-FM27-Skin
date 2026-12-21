@@ -1,7 +1,9 @@
 """[AJOUT KEVATOR] Fenêtre des ajouts Kevator : une case à cocher par option, comme dans l'app du skin.
 
 - Case cochée = option posée dans le jeu (fichier backups\\<option>.actif).
-- « Appliquer » : pose les options cochées qui ne le sont pas encore, retire celles qu'on a décochées.
+- « Appliquer » : pose les options cochées qui ne le sont pas encore, met à jour celles posées dans une version plus
+  ancienne (ou effacées par une mise à jour de l'app), retire celles qu'on a décochées.
+- À droite de chaque titre : « dans le jeu », « nouvelle version » ou rien.
 - « Remettre après une mise à jour » : repose tout ce qui était coché (à lancer après une « Installation de tout le
   skin » dans l'app, qui remet les pages d'origine).
 - « Tout retirer » : remet toutes les pages touchées par Kevator d'origine.
@@ -11,8 +13,10 @@
 
 Lancé par Kevator.bat (dossier de l'app). Usage direct : python kevator_app.py
 """
+import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -25,27 +29,28 @@ RACINE = os.path.dirname(OUTILS)
 BACKUPS = os.path.join(RACINE, "backups")
 JEU_TXT = os.path.join(BACKUPS, "chemin_jeu.txt")   # dossier de FM, écrit par l'app du skin
 BUNDLES = ("ui-visualtreeassets_assets_gameworldvisualtreeassetpreload.bundle",
-           "ui-visualtreeassets_assets_globalvisualtreeassetpreload.bundle", "ui-tileslayouts_assets_all.bundle")
+           "ui-visualtreeassets_assets_globalvisualtreeassetpreload.bundle", "ui-tileslayouts_assets_all.bundle",
+           "ui-visualfunctions_assets_all.bundle")
 
 # ordre = ordre d'application (les options qui touchent la même page passent l'une après l'autre)
 OPTIONS = [
     ("kevator_trophee_entete", "Compétitions : trophée en grand",
      "Le trophée de la compétition en grand, à droite de l'en-tête de ses pages."),
-    ("kevator_fonds_competition", "Compétitions : fond officiel + trophée en filigrane",
-     "Fond officiel de la compétition (Premier League bleu ciel…) et son trophée en grand, en fond discret."),
-    ("kevator_vacances_adversaire", "Vacances : mes prochains matchs + stats",
-     "Écran Traitement : actualité et calendrier en haut ; en bas, mes 3 prochains matchs (dans combien de jours) et "
-     "un carrousel de mon championnat (meilleurs buteurs et passeurs, classement)."),
+    ("kevator_fonds_competition", "Compétitions : fond officiel + trophée",
+     "Le fond officiel de la compétition (Premier League bleu ciel…) et son trophée, en grand et discret, derrière."),
+    ("kevator_equipe_semaine", "Compétitions : équipe de la semaine",
+     "Page Stats d'une compétition : l'équipe de la semaine sur un terrain, le joueur et le manager du mois."),
     ("kevator_club_compo", "Page club : compo type d'abord",
-     "Bloc « Équipe première » : la composition probable (maillots, noms cliquables), l'effectif en 2e onglet."),
-    ("kevator_equipe_semaine", "Compétition : équipe de la semaine, joueur et manager du mois",
-     "Page Stats d'une compétition : l'équipe de la semaine sur un terrain, puis le joueur et le manager du mois, au-dessus des stats."),
-    ("kevator_classement_en_ligne", "Partie en ligne : titres de chaque manager",
-     "Menu FM d'une partie en ligne, liste des managers : sous chaque nom, son vrai nombre de trophées (lu dans sa "
-     "biographie, comme la vitrine) et de récompenses."),
+     "Le 11 probable sur un terrain, en hauteur, noms cliquables. L'effectif, « À propos », le budget et les finances "
+     "sont dans le 2e onglet."),
+    ("kevator_vacances_adversaire", "Vacances : prochains matchs et adversaire",
+     "Mes prochains matchs, mon prochain adversaire (forme, meilleur buteur, passeur, note) et les stats de mon "
+     "championnat."),
     ("kevator_vitrine", "Biographie : vitrine des trophées",
-     "Sous la biographie (ma page Historique, la page Carrière de chaque coach et la biographie des joueurs) : les "
-     "vrais trophées gagnés, lus dans la biographie, empilés (5 au plus) avec le nombre de victoires. Jeu en anglais."),
+     "Sous la biographie des coachs, des joueurs et la mienne : les vrais trophées gagnés, empilés, avec le nombre de "
+     "victoires. Jeu en français ou en anglais."),
+    ("kevator_classement_en_ligne", "Partie en ligne : titres de chaque manager",
+     "Menu FM d'une partie en ligne : sous chaque nom, son nombre de trophées et de récompenses."),
 ]
 
 FOND, CARTE, TEXTE, GRIS, ACCENT = "#1b1530", "#261d42", "#f2eefc", "#a79cc7", "#8b5cf6"
@@ -53,6 +58,18 @@ FOND, CARTE, TEXTE, GRIS, ACCENT = "#1b1530", "#261d42", "#f2eefc", "#a79cc7", "
 
 def actif(nom):
     return os.path.exists(os.path.join(BACKUPS, nom + ".actif"))
+
+
+def a_mettre_a_jour(nom):
+    """vrai si l'option est posée dans une version plus ancienne que celle de ce dossier"""
+    try:
+        with open(os.path.join(BACKUPS, nom + ".actif"), encoding="utf-8") as f:
+            posee = int(json.load(f).get("version") or 0)
+        with open(os.path.join(ICI, nom + ".py"), encoding="utf-8") as f:
+            ici = re.search(r"^VERSION = (\d+)", f.read(), re.M)
+        return bool(ici) and posee < int(ici.group(1))
+    except Exception:
+        return False
 
 
 def fm_ouvert():
@@ -84,7 +101,7 @@ class Fenetre(tk.Tk):
         super().__init__()
         self.title("Kevator — ajouts au skin")
         self.configure(bg=FOND)
-        self.minsize(660, 640)
+        self.minsize(940, 600)
         self.file = queue.Queue()
         self.occupe = False
         self.cases = {}
@@ -105,17 +122,24 @@ class Fenetre(tk.Tk):
                  bg=FOND, fg=GRIS, font=("Segoe UI", 10)).pack(anchor="w", padx=20, pady=(0, 10))
 
         self.bandeau = tk.Label(self, text="", bg=FOND, fg="white", font=("Segoe UI Semibold", 10), anchor="w",
-                                padx=12, pady=6, wraplength=600, justify="left")
+                                padx=12, pady=6, wraplength=880, justify="left")
         liste = tk.Frame(self, bg=FOND)
         liste.pack(fill="x", padx=20)
-        for nom, titre, detail in OPTIONS:
+        self.etats = {}
+        for k, (nom, titre, detail) in enumerate(OPTIONS):   # deux colonnes : tout tient sur un petit écran
             carte = tk.Frame(liste, bg=CARTE, padx=12, pady=8)
-            carte.pack(fill="x", pady=4)
+            carte.grid(row=k // 2, column=k % 2, sticky="nsew", padx=(0, 4) if k % 2 == 0 else (4, 0), pady=4)
             v = tk.BooleanVar(value=actif(nom))
-            ttk.Checkbutton(carte, text=titre, variable=v).pack(anchor="w")
-            tk.Label(carte, text=detail, bg=CARTE, fg=GRIS, font=("Segoe UI", 9), wraplength=560,
+            haut = tk.Frame(carte, bg=CARTE)
+            haut.pack(fill="x")
+            ttk.Checkbutton(haut, text=titre, variable=v).pack(side="left")
+            self.etats[nom] = tk.Label(haut, text="", bg=CARTE, fg=GRIS, font=("Segoe UI Semibold", 9))
+            self.etats[nom].pack(side="right")
+            tk.Label(carte, text=detail, bg=CARTE, fg=GRIS, font=("Segoe UI", 9), wraplength=400,
                      justify="left").pack(anchor="w", padx=(24, 0))
             self.cases[nom] = v
+        for c in (0, 1):
+            liste.columnconfigure(c, weight=1, uniform="cartes")
 
         boutons = tk.Frame(self, bg=FOND)
         boutons.pack(fill="x", padx=20, pady=12)
@@ -134,7 +158,14 @@ class Fenetre(tk.Tk):
         self.journal.pack(fill="both", expand=True, padx=20, pady=(0, 16))
         self.after(150, self.lire_file)
         self.liste = liste
+        self.montrer_etats()
         self.surveiller()
+
+    def montrer_etats(self):
+        for nom, e in self.etats.items():
+            txt, couleur = ("", GRIS) if not actif(nom) else ("nouvelle version", "#ffc56b") if a_mettre_a_jour(nom) \
+                else ("dans le jeu", "#8be3a8")
+            e.configure(text=txt, fg=couleur)
 
     # ---------- bandeau (FM ouvert, jeu réécrit par une mise à jour) ----------
     def surveiller(self):
@@ -144,6 +175,8 @@ class Fenetre(tk.Tk):
             elif jeu_reecrit():
                 txt, fond = ("L'app du skin a réécrit les fichiers du jeu depuis ta dernière pose (mise à jour, "
                              "installation de tout le skin…) : clique « Remettre après une mise à jour »."), "#7a5a1e"
+            elif any(a_mettre_a_jour(n) for n, _, _ in OPTIONS):
+                txt, fond = "Une nouvelle version de tes ajouts est prête : clique « Appliquer ».", "#4a3a8a"
             else:
                 txt, fond = "", FOND
             if txt:
@@ -210,13 +243,14 @@ class Fenetre(tk.Tk):
             b.state(["!disabled"])
         for nom, v in self.cases.items():
             v.set(actif(nom))
+        self.montrer_etats()
         self.statut.configure(text="Terminé. Tu peux lancer FM.", fg="#8be3a8")
 
     def appliquer(self):
-        travaux = []
+        travaux, efface = [], jeu_reecrit()
         for nom, _, _ in OPTIONS:
             voulu, pose = self.cases[nom].get(), actif(nom)
-            if voulu and not pose:
+            if voulu and (not pose or efface or a_mettre_a_jour(nom)):
                 travaux.append((nom, "appliquer"))
             elif pose and not voulu:
                 travaux.append((nom, "retirer"))

@@ -28,7 +28,7 @@ from notes_installations import decode_args, encode_args  # noqa: E402
 #  RÉGLAGES
 # =====================================================================================================
 TROPHEE = 620          # px : taille du trophée en filigrane
-OPACITE = 0.10         # 0 = invisible, 1 = plein
+OPACITE = 0.16         # (v2 ; v1 : 0.10) 0 = invisible, 1 = plein
 DROITE, BAS = 40, -70  # px : décalage depuis le bord droit / le bas (négatif = dépasse, coupé)
 # =====================================================================================================
 
@@ -37,7 +37,7 @@ CADRE_MODELE = "FigmaBaseSiteMultiGridTemplate"
 CADRE_ID = 244941729            # uxmlAssetId du Card-frame dans FigmaBaseSiteMultiGridTemplate
 SOURCE_FOND = ("GameWorldBackground", "background_image")   # SIImage de FM sur game.BackgroundImage.BackgroundImage
 CHEMIN_FOND = "game.BackgroundImage.BackgroundImage"
-VERSION = 1
+VERSION = 2
 PREFIXE = "UIPickerKevatorFondComp"
 
 

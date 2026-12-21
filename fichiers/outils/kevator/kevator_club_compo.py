@@ -15,6 +15,11 @@ d'équipe de FM (bloc #Frame-panel de TeamReportExpectedTacticsBlock_12x6, team.
 leur poste, aussi pour les autres clubs ; team.BestXI restait vide), couché (gardien à gauche) comme le onze de
 légende de club_vue_ensemble, dans une boîte de HAUTEUR_TERRAIN px qui coupe ce qui dépasse.
 
+v7 (2026-12-21, « quand je clique sur compo, enlève les trucs en bas en mode à propos, budget, finance, et mets juste
+le 11 probable ») : le bloc « À propos / Budgets / Finances » de l'app (UIPickerClubBasBudgets) et son trait passent dans
+l'onglet « Effectif », sous la liste ; « Compo type » n'a plus que le terrain, sur toute la hauteur de la colonne (avant :
+600 px dans une demi-colonne, il débordait sur « À propos »).
+
 v6 (2026-12-18, v5 en jeu : « c'est ultra bien » mais le terrain déborde sur À propos / Budgets / Finances et la
 colonne de droite (formation, style…) « c'est n'importe quoi ») : seulement le terrain du onze probable, vertical,
 dans une boîte de 600 px.
@@ -50,14 +55,14 @@ from langue import texte as L  # noqa: E402
 # =====================================================================================================
 #  RÉGLAGES
 # =====================================================================================================
-HAUTEUR_TERRAIN = 600   # v6 : 600 (terrain seul, vertical) ; v5 : 420 ;
+HAUTEUR_MINI = 440      # px ; v7 : le terrain prend toute la hauteur libre, jamais moins (v6 : 600 px fixes)
 LARGEUR_TERRAIN = 380   # px
-# px de la compo type (v1 : 400, v2 : 300, v3 : 360 : débordait sur « À propos »)
 ONGLETS = (L("Compo type", "Usual XI"), L("Effectif", "Squad"))
 # =====================================================================================================
 
 MODELE = "ClubSiteBlock"
 BLOC = "FirstTeam"
+BUDGETS = "UIPickerClubBasBudgets"      # bloc « À propos / Budgets / Finances » de l'option club_page_bas de l'app
 SOURCE_ONGLETS = "TeamReportExpectedFormationBlock_8x8"
 # v4 : bloc « composition probable » de l'aperçu de saison (team.projectedlineup : terrain + formation, style, pressing,
 # âge moyen) ; ses joueurs (MARQUEUR) réécrits : photo cliquable + nom cliquable dessous
@@ -65,7 +70,7 @@ TUILE_TACTIQUE = ("SeasonPreview_TeamPredictedLineupBlock", "bf14a27f206d0b84c83
 MARQUEUR = "_data_display-overview-pitch-indicator-large-teamlineup"   # joueur du terrain (aperçu de saison seulement)
 SOURCE_PHOTO = "PlayerIndicatorBestXICard"   # BindingRemapper person + modèle thumbnails-alt-person-picture
 PHOTO = 46   # px
-VERSION = 6
+VERSION = 7
 PREFIXE = "UIPickerKevatorCompo"
 AUCUN = 6   # mot-clé None (display: none), comme club_vue_ensemble
 MARQUE = f"{PREFIXE}-v{VERSION}"
@@ -116,6 +121,11 @@ def defaire(t):
         return False
 
     for r in [x for x in pieces if not au_dessus(x)]:
+        effectif = premier(t, lambda k: t.name(k) == f"{PREFIXE}-effectif", r)
+        if effectif is not None:   # v7 : le trait et « À propos » reviennent sous le bloc de l'effectif
+            bloc = t.parent[r]
+            for k in [x for x in t.children(effectif) if not t.name(x).startswith(PREFIXE)][::-1]:
+                deplacer(t, k, t.parent[bloc], t.children(t.parent[bloc]).index(bloc) + 1)
         lst = liste(t, r)
         if lst is not None:
             p = t.parent[r]
@@ -150,10 +160,13 @@ def construire(t):
             texte_fixe(t, txt, s)
     for k in list(t.children(switch)):
         t.remove(k)
-    t.styles.style(t, switch, {"flex-grow": 1})
+    x = switch
+    while x != bloc:   # des onglets au contenu : toute la hauteur de la colonne
+        t.styles.style(t, x, {"flex-grow": 1, "flex-shrink": 1, "min-height": 0})
+        x = t.parent[x]
     # onglet 1 : la compo type = tuile tactique de FM (attend team et tactic, fournis par la page club)
     p = kc.vide(t, bloc, switch, f"{PREFIXE}-terrain")
-    t.styles.style(t, p, {"height": HAUTEUR_TERRAIN, "flex-shrink": 0, "overflow": "hidden",
+    t.styles.style(t, p, {"flex-grow": 1, "flex-shrink": 1, "min-height": HAUTEUR_MINI, "overflow": "hidden",
                           "margin-top": 8, "width": kc.CENT})
     # v6 : le bloc de FM recopié entier (ses liaisons de données suivent), colonne de droite cachée, terrain debout
     src = Originale(TUILE_TACTIQUE[0])
@@ -177,9 +190,22 @@ def construire(t):
         t.styles.style(t, x, {"flex-grow": 1, "flex-shrink": 1, "min-height": 0, "min-width": 0})
         x = t.parent[x]
     t.styles.style(t, panneau, {"width": LARGEUR_TERRAIN, "max-width": kc.CENT, "align-self": "center"})
-    # onglet 2 : l'effectif de FM
-    deplacer(t, lst, switch)
-    return tg, f"onglets « {ONGLETS[0]} » (tactique du club, {HAUTEUR_TERRAIN} px) | « {ONGLETS[1]} » (v{VERSION})"
+    # onglet 2 : l'effectif de FM, puis « À propos / Budgets / Finances » (déplacé avec le trait qui le précède)
+    e = kc.vide(t, bloc, switch, f"{PREFIXE}-effectif")
+    t.styles.style(t, e, {"flex-grow": 1, "flex-shrink": 1, "min-height": 0, "width": kc.CENT})
+    q = kc.vide(t, bloc, e, f"{PREFIXE}-liste")   # la liste et « À propos » : la moitié de la hauteur chacun, comme avant
+    t.styles.style(t, q, {"flex-grow": 1, "flex-shrink": 1, "flex-basis": 0, "min-height": 0, "overflow": "hidden",
+                          "width": kc.CENT})
+    deplacer(t, lst, q)
+    colonne = t.parent[bloc]
+    freres = t.children(colonne)
+    bas = next((k for k in freres if t.name(k) == BUDGETS), None)
+    if bas is not None:
+        i = freres.index(bas)
+        for k in freres[freres.index(bloc) + 1:i + 1]:
+            deplacer(t, k, e)
+    return tg, (f"onglets « {ONGLETS[0]} » (terrain sur toute la hauteur) | « {ONGLETS[1]} »"
+                f"{' + À propos / Budgets / Finances' if bas is not None else ''} (v{VERSION})")
 
 
 def construire_marqueur(modele, t):
