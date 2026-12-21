@@ -44,9 +44,9 @@ OPTIONS = [
      "Vue d'ensemble d'un manager : ses jalons de carrière (titres, récompenses) en haut, en grand."),
     ("kevator_classement_en_ligne", "Partie en ligne : titres de chaque manager",
      "Menu FM d'une partie en ligne, liste des managers : sous chaque nom, son nombre de titres et de récompenses."),
-    ("kevator_vitrine", "Historique : vitrine du palmarès",
-     "Ma page Historique : sous la biographie, un carré Palmarès avec des trophées dorés superposés (5 au plus) et "
-     "le vrai nombre de trophées et de récompenses."),
+    ("kevator_vitrine", "Biographie : vitrine des trophées",
+     "Sous la biographie (ma page Historique et la page Carrière de chaque coach) : les vrais trophées gagnés, lus "
+     "dans la biographie, empilés (5 au plus) avec le nombre de victoires. Jeu en anglais."),
 ]
 
 FOND, CARTE, TEXTE, GRIS, ACCENT = "#1b1530", "#261d42", "#f2eefc", "#a79cc7", "#8b5cf6"
