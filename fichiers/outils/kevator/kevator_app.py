@@ -4,7 +4,10 @@
 - « Appliquer » : pose les options cochées qui ne le sont pas encore, retire celles qu'on a décochées.
 - « Remettre après une mise à jour » : repose tout ce qui était coché (à lancer après une « Installation de tout le
   skin » dans l'app, qui remet les pages d'origine).
-- Refuse de travailler tant que Football Manager est ouvert.
+- « Tout retirer » : remet toutes les pages touchées par Kevator d'origine.
+- Refuse de travailler tant que Football Manager est ouvert ; un bandeau le rappelle (vérifié toutes les 3 s).
+- Bandeau « mise à jour » : si l'app du skin a réécrit les fichiers du jeu après la dernière pose Kevator, propose de
+  tout remettre.
 
 Lancé par Kevator.bat (dossier de l'app). Usage direct : python kevator_app.py
 """
@@ -20,6 +23,9 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 OUTILS = os.path.dirname(ICI)
 RACINE = os.path.dirname(OUTILS)
 BACKUPS = os.path.join(RACINE, "backups")
+JEU_TXT = os.path.join(BACKUPS, "chemin_jeu.txt")   # dossier de FM, écrit par l'app du skin
+BUNDLES = ("ui-visualtreeassets_assets_gameworldvisualtreeassetpreload.bundle",
+           "ui-visualtreeassets_assets_globalvisualtreeassetpreload.bundle", "ui-tileslayouts_assets_all.bundle")
 
 # ordre = ordre d'application (les options qui touchent la même page passent l'une après l'autre)
 OPTIONS = [
@@ -32,8 +38,8 @@ OPTIONS = [
      "passeurs, équipes)."),
     ("kevator_club_compo", "Page club : compo type d'abord",
      "Bloc « Équipe première » : la composition probable (maillots, noms cliquables), l'effectif en 2e onglet."),
-    ("kevator_equipe_semaine", "Compétition : équipe de la semaine",
-     "Page Stats d'une compétition : l'équipe de la semaine sur un terrain, au-dessus des stats."),
+    ("kevator_equipe_semaine", "Compétition : équipe de la semaine, joueur et manager du mois",
+     "Page Stats d'une compétition : l'équipe de la semaine sur un terrain, puis le joueur et le manager du mois, au-dessus des stats."),
     ("kevator_manager_trophees", "Fiche manager : palmarès en premier",
      "Vue d'ensemble d'un manager : ses jalons de carrière (titres, récompenses) en haut, en grand."),
     ("kevator_palmares", "Palmarès : trophées et récompenses",
@@ -57,12 +63,27 @@ def fm_ouvert():
         return False
 
 
+def jeu_reecrit():
+    """vrai si un fichier du jeu touché par Kevator a été réécrit après la dernière pose Kevator (mise à jour de
+    l'app, « Installation de tout le skin »…) : les ajouts ont sans doute disparu"""
+    try:
+        marques = [os.path.getmtime(os.path.join(BACKUPS, n + ".actif")) for n, _, _ in OPTIONS if actif(n)]
+        if not marques:
+            return False
+        jeu = open(JEU_TXT, encoding="utf-8").read().strip()
+        aa = os.path.join(jeu, "fm_Data", "StreamingAssets", "aa", "StandaloneWindows64")
+        dates = [os.path.getmtime(os.path.join(aa, b)) for b in BUNDLES if os.path.exists(os.path.join(aa, b))]
+        return bool(dates) and max(dates) > max(marques) + 120
+    except Exception:
+        return False
+
+
 class Fenetre(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Kevator — ajouts au skin")
         self.configure(bg=FOND)
-        self.minsize(640, 560)
+        self.minsize(660, 640)
         self.file = queue.Queue()
         self.occupe = False
         self.cases = {}
@@ -82,6 +103,8 @@ class Fenetre(tk.Tk):
         tk.Label(self, text="Coche ce que tu veux dans le jeu, puis « Appliquer ». Football Manager doit être fermé.",
                  bg=FOND, fg=GRIS, font=("Segoe UI", 10)).pack(anchor="w", padx=20, pady=(0, 10))
 
+        self.bandeau = tk.Label(self, text="", bg=FOND, fg="white", font=("Segoe UI Semibold", 10), anchor="w",
+                                padx=12, pady=6, wraplength=600, justify="left")
         liste = tk.Frame(self, bg=FOND)
         liste.pack(fill="x", padx=20)
         for nom, titre, detail in OPTIONS:
@@ -100,6 +123,8 @@ class Fenetre(tk.Tk):
         self.b_remettre = ttk.Button(boutons, text="Remettre après une mise à jour", style="Discret.TButton",
                                      command=self.remettre)
         self.b_remettre.pack(side="left", padx=8)
+        self.b_retirer = ttk.Button(boutons, text="Tout retirer", style="Discret.TButton", command=self.tout_retirer)
+        self.b_retirer.pack(side="left")
         self.statut = tk.Label(boutons, text="", bg=FOND, fg=GRIS, font=("Segoe UI", 10))
         self.statut.pack(side="right")
 
@@ -107,6 +132,25 @@ class Fenetre(tk.Tk):
                                padx=10, pady=8, state="disabled")
         self.journal.pack(fill="both", expand=True, padx=20, pady=(0, 16))
         self.after(150, self.lire_file)
+        self.liste = liste
+        self.surveiller()
+
+    # ---------- bandeau (FM ouvert, jeu réécrit par une mise à jour) ----------
+    def surveiller(self):
+        if not self.occupe:
+            if fm_ouvert():
+                txt, fond = "Football Manager est ouvert : ferme-le complètement avant d'appliquer.", "#7a2e3b"
+            elif jeu_reecrit():
+                txt, fond = ("L'app du skin a réécrit les fichiers du jeu depuis ta dernière pose (mise à jour, "
+                             "installation de tout le skin…) : clique « Remettre après une mise à jour »."), "#7a5a1e"
+            else:
+                txt, fond = "", FOND
+            if txt:
+                self.bandeau.configure(text=txt, bg=fond)
+                self.bandeau.pack(fill="x", padx=20, pady=(0, 8), before=self.liste)
+            else:
+                self.bandeau.pack_forget()
+        self.after(3000, self.surveiller)
 
     # ---------- journal ----------
     def ecrire(self, ligne):
@@ -138,7 +182,7 @@ class Fenetre(tk.Tk):
             self.statut.configure(text="Ferme Football Manager d'abord.", fg="#ff8a8a")
             return
         self.occupe = True
-        for b in (self.b_appliquer, self.b_remettre):
+        for b in (self.b_appliquer, self.b_remettre, self.b_retirer):
             b.state(["disabled"])
         self.statut.configure(text="En cours… (quelques minutes)", fg=GRIS)
         threading.Thread(target=self.executer, args=(travaux,), daemon=True).start()
@@ -161,7 +205,7 @@ class Fenetre(tk.Tk):
 
     def fin(self):
         self.occupe = False
-        for b in (self.b_appliquer, self.b_remettre):
+        for b in (self.b_appliquer, self.b_remettre, self.b_retirer):
             b.state(["!disabled"])
         for nom, v in self.cases.items():
             v.set(actif(nom))
@@ -179,6 +223,12 @@ class Fenetre(tk.Tk):
 
     def remettre(self):
         self.lancer([(nom, "si-actif") for nom, _, _ in OPTIONS if self.cases[nom].get()])
+
+    def tout_retirer(self):
+        for v in self.cases.values():
+            v.set(False)
+        # à l'envers : les options posées en dernier sur une même page partent en premier
+        self.lancer([(nom, "retirer") for nom, _, _ in reversed(OPTIONS)])
 
 
 if __name__ == "__main__":

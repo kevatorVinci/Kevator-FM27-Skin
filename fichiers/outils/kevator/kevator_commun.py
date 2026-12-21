@@ -21,7 +21,9 @@ import elements  # noqa: E402,F401  (propriétés de position : top, right, bott
 
 for _k, _v in {"left": (131089, 3), "top": (131104, 3), "right": (131103, 3), "bottom": (131080, 3),
                "position": (131102, 7), "opacity": (458767, 2), "width": (131105, 3), "height": (131087, 3),
-               "border-radius": (262147, 3), "color": (65536, 4), "padding": (262151, 3)}.items():
+               "border-radius": (262147, 3), "color": (65536, 4), "padding": (262151, 3),
+               "flex-direction": (131083, 7), "margin-right": (131092, 3), "margin-left": (131091, 3),
+               "align-items": (131073, 7), "justify-content": (131088, 7), "align-self": (131074, 7)}.items():
     sm.PROPRIETES.setdefault(_k, _v)
 
 CENT = {"unit": 2, "value": 100.0}

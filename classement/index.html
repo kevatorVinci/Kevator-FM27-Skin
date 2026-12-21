@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Classement des titres FM</title>
+<meta name="claude:search" content="Classement partagé des titres gagnés par un groupe d'amis sur Football Manager. Chacun entre ses championnats, coupes nationales, coupes d'Europe et autres titres ; la page trie les managers et met les trois premiers sur un podium avec des trophées dorés. Ressemble à une salle des trophées ou à un tableau d'honneur de vestiaire, sur fond vert pelouse.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ea,#0b2a20);--pitch:light-dark(#145c40,#0f3d2e);--panel:light-dark(#ffffff,#12382b);--ink:light-dark(#10231b,#eef4ef);--soft:light-dark(#4f6359,#a9c2b4);--line:light-dark(#dcd8cc,#1f4c3b);--gold:#e2b13c;--silver:#c9d1d6;--bronze:#c7834a;--hot:#ff6b3d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;line-height:1.05;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.top{background:var(--pitch);color:#f4f7f2;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 60px,transparent 60px 120px)}
+.top h1{font-size:clamp(34px,6vw,52px)}
+.top p{margin:.4em 0 0;color:#cfe3d6;max-width:62ch}
+#podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:clamp(8px,2vw,24px);margin-top:28px;min-height:330px}
+.pl{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pl svg{width:clamp(70px,14vw,120px);height:auto;filter:drop-shadow(0 6px 0 rgba(0,0,0,.25))}
+.pl .nm{font:800 clamp(20px,3vw,28px)/1.05 "Barlow Condensed",sans-serif;margin-top:8px;overflow-wrap:anywhere}
+.pl .ct{color:#cfe3d6;font-size:14px}
+.step{width:100%;margin-top:10px;border-radius:6px 6px 0 0;display:flex;align-items:flex-start;justify-content:center;padding-top:10px;font:800 clamp(30px,5vw,46px)/1 "Barlow Condensed",sans-serif;color:#0b2a20}
+.p1 .step{height:150px;background:var(--gold)}.p2 .step{height:110px;background:var(--silver)}.p3 .step{height:80px;background:var(--bronze)}
+.p1{order:2}.p2{order:1}.p3{order:3}
+.empty{grid-column:1/-1;align-self:center;text-align:center;color:#cfe3d6;font-size:18px;padding:40px 0}
+h2{font-size:clamp(26px,4vw,34px);margin-bottom:14px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(16px,3vw,36px)}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--panel);border-radius:8px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:13px;color:var(--soft);font-weight:600}
+td.n,th.n{text-align:right}
+td.rk{font:800 22px/1 "Barlow Condensed",sans-serif;width:3em}
+td.who{white-space:normal}td.who b{display:block;font-size:17px}td.who span{color:var(--soft);font-size:14px}
+td.tot{font:800 24px/1 "Barlow Condensed",sans-serif;color:var(--hot)}
+tr.row{cursor:pointer}tr.row:hover td,tr.row:focus-visible td{background:light-dark(#f7f4ea,#174634)}
+tr.row:focus-visible{outline:2px solid var(--gold)}
+form{background:var(--panel);border-radius:8px;padding:18px;display:grid;gap:12px}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+input{font:16px Barlow,sans-serif;padding:10px 12px;min-height:44px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+input:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.nums{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 16px Barlow,sans-serif;min-height:44px;padding:0 18px;border-radius:6px;border:0;cursor:pointer}
+.go{background:var(--pitch);color:#fff}.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}.del{background:transparent;color:var(--hot);border:1px solid var(--hot)}
+.msg{font-size:14px;color:var(--soft);min-height:1.4em;margin:0}
+.rule{font-size:14px;color:var(--soft);margin:10px 0 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-7.8em;color:var(--soft)}.stack td:empty{display:none}#podium{min-height:260px}}
+@media(prefers-reduced-motion:no-preference){.step{transition:height .4s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top">
+  <div class="in">
+    <h1>Qui est le plus titré ?</h1>
+    <p>Le classement de la bande sur Football Manager. Chacun entre ses titres, et tout le monde voit le podium.</p>
+    <div id="podium"><p class="empty">Chargement du classement…</p></div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="in grid">
+    <section>
+      <h2>Classement complet</h2>
+      <div class="scroll">
+        <table class="stack" id="list">
+          <thead><tr><th>Rang</th><th>Manager</th><th class="n">Titres</th><th class="n">Europe</th><th class="n">Championnats</th><th class="n">Coupes</th><th class="n">Autres</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="rule">Trié par nombre total de titres. À égalité, les coupes d'Europe passent devant, puis les championnats, puis les coupes nationales. Clique sur une ligne pour la modifier.</p>
+    </section>
+
+    <section>
+      <h2 id="ftitle">Ajouter mes titres</h2>
+      <form id="f" autocomplete="off">
+        <label>Nom (ou pseudo)<input id="name" maxlength="40" required></label>
+        <label>Club actuel (facultatif)<input id="club" maxlength="40"></label>
+        <div class="nums">
+          <label>Coupes d'Europe<input id="europe" type="number" min="0" max="999" inputmode="numeric" value="0"></label>
+          <label>Championnats<input id="league" type="number" min="0" max="999" inputmode="numeric" value="0"></label>
+          <label>Coupes nationales<input id="cups" type="number" min="0" max="999" inputmode="numeric" value="0"></label>
+          <label>Autres titres<input id="other" type="number" min="0" max="999" inputmode="numeric" value="0"></label>
+        </div>
+        <div class="btns">
+          <button class="go" id="save" type="submit">Enregistrer</button>
+          <button class="ghost" id="cancel" type="button" hidden>Annuler</button>
+          <button class="del" id="del" type="button" hidden>Supprimer</button>
+        </div>
+        <p class="msg" id="msg" role="status"></p>
+      </form>
+    </section>
+  </div>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const num = v => Math.max(0, Math.min(999, parseInt(v, 10) || 0));
+  const total = p => num(p.europe) + num(p.league) + num(p.cups) + num(p.other);
+  const order = (a, b) => total(b) - total(a) || num(b.europe) - num(a.europe) || num(b.league) - num(a.league) ||
+    num(b.cups) - num(a.cups) || String(a.name).localeCompare(String(b.name), "fr");
+  let players = [], editing = null, deleteArmed = false, db = null;
+
+  const cup = (c) => `<svg viewBox="0 0 100 110" aria-hidden="true"><path d="M28 10h44v28c0 16-10 28-22 28S28 54 28 38z" fill="${c}"/><path d="M50 10h22v28c0 16-10 28-22 28z" fill="rgba(0,0,0,.18)"/><path d="M28 18H14c0 16 8 24 18 24M72 18h14c0 16-8 24-18 24" fill="none" stroke="${c}" stroke-width="6"/><rect x="44" y="64" width="12" height="18" fill="${c}"/><rect x="30" y="82" width="40" height="10" rx="2" fill="${c}"/><rect x="24" y="92" width="52" height="12" rx="2" fill="#2b2b2b"/><path d="M34 16h6v20c0 6 3 10 6 12-8-1-12-6-12-14z" fill="rgba(255,255,255,.45)"/></svg>`;
+
+  function render() {
+    const list = [...players].sort(order);
+    const pod = $("podium");
+    if (!list.length) {
+      pod.innerHTML = '<p class="empty">Personne pour l’instant. Ajoute tes titres à droite pour ouvrir le classement.</p>';
+    } else {
+      const cls = ["p1", "p2", "p3"], col = ["var(--gold)", "var(--silver)", "var(--bronze)"];
+      pod.innerHTML = list.slice(0, 3).map((p, i) => `<div class="pl ${cls[i]}">${cup(col[i])}
+        <div class="nm">${esc(p.name)}</div><div class="ct">${total(p)} titre${total(p) > 1 ? "s" : ""}${p.club ? " · " + esc(p.club) : ""}</div>
+        <div class="step">${i + 1}</div></div>`).join("");
+    }
+    let rank = 0, prev = null;
+    $("rows").innerHTML = list.map((p, i) => {
+      const key = [total(p), num(p.europe), num(p.league), num(p.cups)].join();
+      if (key !== prev) { rank = i + 1; prev = key; }
+      return `<tr class="row" tabindex="0" data-id="${esc(p.id)}"><td class="rk">${rank}</td>
+        <td class="who"><b>${esc(p.name)}</b><span>${esc(p.club || "")}</span></td>
+        <td class="n tot">${total(p)}</td><td class="n">${num(p.europe)}</td><td class="n">${num(p.league)}</td>
+        <td class="n">${num(p.cups)}</td><td class="n">${num(p.other)}</td></tr>`;
+    }).join("") || '<tr><td colspan="7">Aucun manager pour l’instant.</td></tr>';
+  }
+
+  function fill(p) {
+    editing = p ? p.id : null;
+    deleteArmed = false;
+    $("del").textContent = "Supprimer";
+    $("name").value = p ? p.name : "";
+    $("club").value = p ? (p.club || "") : "";
+    for (const k of ["europe", "league", "cups", "other"]) $(k).value = p ? num(p[k]) : 0;
+    $("ftitle").textContent = p ? "Modifier les titres de " + p.name : "Ajouter mes titres";
+    $("cancel").hidden = $("del").hidden = !p;
+    $("msg").textContent = "";
+  }
+
+  function pick(e) {
+    const tr = e.target.closest("tr.row");
+    if (!tr) return;
+    if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    const p = players.find(x => x.id === tr.dataset.id);
+    if (p) { fill(p); $("name").focus(); }
+  }
+  $("rows").addEventListener("click", pick);
+  $("rows").addEventListener("keydown", pick);
+  $("cancel").addEventListener("click", () => fill(null));
+
+  const slug = s => (s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "manager").slice(0, 40);
+
+  $("f").addEventListener("submit", async e => {
+    e.preventDefault();
+    const name = $("name").value.trim();
+    if (!name) { $("msg").textContent = "Mets un nom."; return; }
+    if (!db) { $("msg").textContent = "Le classement n’est pas disponible ici (connecte-toi à Claude pour enregistrer)."; return; }
+    const data = { name, club: $("club").value.trim(), europe: num($("europe").value), league: num($("league").value),
+      cups: num($("cups").value), other: num($("other").value), updatedAt: Date.now() };
+    let id = editing;
+    if (!id) {
+      id = slug(name);
+      const same = players.find(x => x.id === id);
+      if (same) { fill(same); $("msg").textContent = name + " est déjà dans le classement : modifie ses titres ici."; return; }
+    }
+    $("save").disabled = true;
+    try {
+      await db.doc("joueurs/" + id).set(data);
+      $("msg").textContent = "Enregistré.";
+      fill(null);
+      $("msg").textContent = "Enregistré.";
+    } catch (err) {
+      $("msg").textContent = "Pas enregistré : tu n’as peut-être pas le droit de modifier ce classement. Demande au propriétaire de te donner l’accès en modification.";
+    } finally { $("save").disabled = false; }
+  });
+
+  $("del").addEventListener("click", async () => {
+    if (!editing || !db) return;
+    if (!deleteArmed) { deleteArmed = true; $("del").textContent = "Confirmer la suppression"; return; }
+    try { await db.doc("joueurs/" + editing).delete(); fill(null); $("msg").textContent = "Supprimé."; }
+    catch (err) { $("msg").textContent = "Pas supprimé : il faut le droit de modifier ce classement."; }
+  });
+
+  addEventListener("claude:export", e => e.detail.setRows("#list", [...players].sort(order).map((p, i) => ({
+    "Rang": String(i + 1), "Manager": p.name, "Club": p.club || "", "Titres": String(total(p)), "Europe": String(num(p.europe)),
+    "Championnats": String(num(p.league)), "Coupes": String(num(p.cups)), "Autres": String(num(p.other)) }))));
+
+  render();
+  $("podium").innerHTML = '<p class="empty">Chargement du classement…</p>';
+  const timer = setTimeout(() => { if (!db) $("podium").innerHTML = '<p class="empty">Le classement ne se charge pas. Ouvre cette page connecté à Claude.</p>'; }, 10000);
+  (async () => {
+    const d = await window.claude?.use?.("db");
+    if (!d) { clearTimeout(timer); $("podium").innerHTML = '<p class="empty">Le classement partagé n’est pas disponible ici. Ouvre cette page connecté à Claude.</p>'; return; }
+    db = d;
+    db.collection("joueurs").onSnapshot(snap => {
+      clearTimeout(timer);
+      players = snap.docs.map(s => ({ id: s.id, ...s.data() }));
+      render();
+    }, () => { clearTimeout(timer); $("podium").innerHTML = '<p class="empty">Impossible de lire le classement pour l’instant.</p>'; });
+  })();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
