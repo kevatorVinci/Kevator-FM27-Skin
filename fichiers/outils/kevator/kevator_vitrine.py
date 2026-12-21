@@ -35,12 +35,12 @@ import kevator_commun as kc  # noqa: E402
 import salle_trophees as st  # noqa: E402
 import elements  # noqa: E402
 from arbre import no_styles, PROPRIETES  # noqa: E402
-from notes_installations import text_static, decode_args, encode_args, _enc_varint  # noqa: E402
+from notes_installations import text_static, text_direct, decode_args, encode_args, _enc_varint  # noqa: E402
 from langue import texte as L  # noqa: E402
 
 PROPRIETES.setdefault("flex-wrap", (131086, 7))   # StylePropertyId.FlexWrap (entre FlexShrink 131085 et Height 131087)
 
-VERSION = 2
+VERSION = 3
 PREFIXE = "UIPickerKevatorVitrine"
 nb, hp = kc.nb, kc.hp
 
@@ -80,6 +80,13 @@ COMPETITIONS = [
     (16, ("Ligue 1",), "Ligue 1"),
 ]
 VAR_PORTE = "kevatorvitrine"     # variables du BindingSetter (minuscules, comme celles de FM)
+# diagnostic (v3, affiché sous « pas encore de trophée ») : étape (1 lancé, 2 biographie reçue, 3 texte nettoyé,
+# 4 lecture, 5 fin de lecture, 6 écrit), mode de SubString (1 fin exclue, 2 incluse, 3 longueur, 9 inconnu),
+# lettres lues, phrases de titres, noms de compétition reconnus
+DIAG = [f"kevatordiag{k}" for k in range(1, 6)]
+DEBUTS = ["won the ", "lifted the ", "claimed the ", "clinched the "]     # une phrase de titres commence
+FINS = [" finished ", " runners-up", " lost ", " reached "]             # …et s'arrête (finales perdues)
+ANNULE = [" Manager", " Player", " Team of", " Golden"]                 # après un nom : une récompense
 
 
 def var_comp(comp):
@@ -328,16 +335,23 @@ def graphe_lecteur(cible, modeles):
     e_ch = G.entree("Binding", "SI.Bindable.BindingPath")
     B = lambda n: G.variable(n, "System.Boolean")  # noqa: E731
     I = lambda n: G.variable(n, "System.Int32")    # noqa: E731
-    fini, phrase, serie, termine = B("Fini"), B("InSentence"), B("HasRun"), B("Done")
-    cand, cur, jetons, mode, decal, an_a, an_b, total = (I(n) for n in (
-        "Candidate", "Current", "Tokens", "Mode", "EndShift", "YearA", "YearB", "Total"))
+    fini, phrase, serie, termine, besoin, longueur = (B(n) for n in (
+        "Fini", "InSentence", "HasRun", "Done", "NeedName", "LengthMode"))
+    cand, cur, jetons, mode, decal, un, pi, pc, an_a, an_b, total, nphr, nnom = (I(n) for n in (
+        "Candidate", "Current", "Tokens", "Mode", "EndShift", "One", "BaseI", "BaseC", "YearA", "YearB", "Total",
+        "Sentences", "Names"))
     y1, y2 = G.variable("Year1", "System.String"), G.variable("Year2", "System.String")
     compte = [I(f"Count{k}") for k in range(len(COMPETITIONS))]
 
     entree, E = G.entrees()
+    T = E["Target"]
+
+    def etape(n):
+        return G.ecrire(T, DIAG[0], n)
+
     lien = G.noeud("BindNode")
     G.src(lien["m_bindingBagDataInputSocket"], E["BindingBag"])
-    G.src(lien["m_componentDataInputSocket"], E["Target"])
+    G.src(lien["m_componentDataInputSocket"], T)
     lien["m_dynamicDataInputSockets"] = lien["m_dynamicDataInputSockets"][:1]
     dyn = lien["m_dynamicDataInputSockets"][0]
     dyn["m_name"], dyn["m_dataID"] = "Binding", copy.deepcopy(e_ch["m_id"])
@@ -345,38 +359,56 @@ def graphe_lecteur(cible, modeles):
     sorties = lien["m_outputAsyncExecSocket"]["m_dataOutputSockets"] = \
         lien["m_outputAsyncExecSocket"]["m_dataOutputSockets"][:1]
     sorties[0]["m_name"], sorties[0]["m_dataID"] = "Binding", copy.deepcopy(e_ch["m_id"])
-    G.go(entree["m_outputExecSocket"], lien)
+    G.suite(entree["m_outputExecSocket"], etape(1), lien)
     cast = G.go(lien["m_outputAsyncExecSocket"], G.noeud("TypedValueVisualFunctionLibrary_TryCastToString"))
     G.src(cast["m_dataInValue"], sorties[0])
-    # " " + texte + FIN… : « the » au tout début se lit « _the_ » ; aucune lecture ne dépasse jamais la fin de la
-    # chaîne (SubString hors limites : comportement inconnu) ; pas de biographie : texte vide -> tout à 0
-    debut = G.concat(" ", cast["m_dataOutStringValue"])
-    bout = G.concat(debut["m_dataOutString"], FIN * 64)
-    TEXTE = bout["m_dataOutString"]
 
-    def morceau(de, a, texte=None):
-        """les lettres de..a (a exclue) ; EndShift corrige si FM compte la fin incluse"""
+    def sub(texte, de, a, propre=0):
         d = G.noeud("TextFunctions_SubString")
-        G.src(d["m_dataInText"], TEXTE if texte is None else texte)
+        G.src(d["m_dataInText"], texte)
         G.src(d["m_dataInStartIndex"], de)
-        G.src(d["m_dataInEndIndex"], a if texte is not None else G.plus(a, G.get(decal)))
-        G.src(d["m_dataInRemoveEmbeddedData"], 0)
+        G.src(d["m_dataInEndIndex"], a)
+        G.src(d["m_dataInRemoveEmbeddedData"], propre)
         return d
 
-    # étalonnage : « abcdefgh » de 2 à 4 = « cd » (fin exclue) ou « cde » (fin incluse) ; autre chose : rien
-    etalon = G.chaine(cast, debut, bout, morceau(2, 4, "abcdefgh"))
-    b_exclue = G.chaine(etalon, G.si(G.egal(etalon["m_dataOutString"], "cd")))
-    b_incluse = G.go(b_exclue["m_execOutFalse"], G.si(G.egal(etalon["m_dataOutString"], "cde")))
-    remise = [G.set(v, False) for v in (fini, phrase, serie, termine)] + \
-             [G.set(v, -1) for v in (cand, cur)] + [G.set(v, 0) for v in [jetons, mode, total] + compte]
+    # texte propre (sans les liens cachés de FM : noms cliquables), puis " " + texte + FIN… : « the » au tout début
+    # se lit « _the_ » ; aucune lecture ne dépasse jamais la fin (FIN arrête la boucle) ; pas de biographie : vide
+    vide = G.concat(cast["m_dataOutStringValue"], "")
+    propre = sub(vide["m_dataOutString"], 0, 1000000, 1)
+    debut = G.concat(" ", propre["m_dataOutString"])
+    bout = G.concat(debut["m_dataOutString"], FIN * 64)
+    TEXTE = bout["m_dataOutString"]
+    # étalonnage de SubString(texte, a, b) sur « abcdefgh », 2, 4 : « cd » (b exclu), « cde » (b inclus),
+    # « cdef » (b = longueur) ; autre chose : rien (mode 9 dans le diagnostic)
+    etalon = sub("abcdefgh", 2, 4)
+    G.chaine(cast, etape(2), vide, propre, etape(3), debut, bout, etalon)
+    b_ex = G.chaine(etalon, G.si(G.egal(etalon["m_dataOutString"], "cd")))
+    b_in = G.go(b_ex["m_execOutFalse"], G.si(G.egal(etalon["m_dataOutString"], "cde")))
+    b_lg = G.go(b_in["m_execOutFalse"], G.si(G.egal(etalon["m_dataOutString"], "cdef")))
+    G.suite(b_lg["m_execOutFalse"], G.ecrire(T, DIAG[1], 9), G.ecrire(T, VAR_PORTE, 0))
+    remise = [G.set(v, False) for v in (fini, phrase, serie, termine, besoin)] + \
+             [G.set(v, -1) for v in (cand, cur)] + [G.set(v, 0) for v in [jetons, mode, total, nphr, nnom] + compte]
     lecture = G.boucle(TOURS)
-    G.suite(b_exclue["m_execOutTrue"], G.set(decal, 0), remise[0])
-    G.suite(b_incluse["m_execOutTrue"], G.set(decal, -1), remise[0])
-    G.chaine(*remise, lecture)
+    for sortie, (dec, u, lg, code) in ((b_ex["m_execOutTrue"], (0, 1, False, 1)),
+                                       (b_in["m_execOutTrue"], (-1, 1, False, 2)),
+                                       (b_lg["m_execOutTrue"], (0, 0, True, 3))):
+        G.suite(sortie, G.set(decal, dec), G.set(un, u), G.set(longueur, lg), G.ecrire(T, DIAG[1], code), remise[0])
+    G.chaine(*remise, etape(4), lecture)
     i = lecture["m_dataOutBodyPin0"]
 
-    # ===== « fin de compétition » (D) : ajoute ses victoires à son compteur, puis remet à zéro =====
-    # appelée au point, au « the » suivant et après la boucle (Done : alors on écrit les résultats)
+    def mi(off, n):
+        """texte[i+off : i+off+n] quel que soit le mode de SubString (BaseI = i, ou 0 si b = longueur)"""
+        fin = G.plus(G.plus(G.get(pi), n), G.get(decal))
+        for _ in range(abs(off)):
+            fin = (G.plus if off > 0 else G.moins)(fin, G.get(un))
+        return sub(TEXTE, i if off == 0 else G.plus(i, off), fin)
+
+    def mc(n):
+        """texte[Candidate : Candidate+n] (BaseC = Candidate, ou 0)"""
+        return sub(TEXTE, G.get(cand), G.plus(G.plus(G.get(pc), n), G.get(decal)))
+
+    # ===== « fin de compétition » (D) : ajoute ses victoires à son compteur, remet à zéro, puis (NeedName) lit le
+    # nom qui commence à Candidate, ou (Done) écrit les résultats =====
     c_d = G.compare(SUPERIEUR, G.get(cur), -1)
     D = c_d
     b_d = G.chaine(c_d, G.si(c_d["m_dataOutBoolean"]))
@@ -384,6 +416,7 @@ def graphe_lecteur(cible, modeles):
     G.chaine(*zero)
     G.go(b_d["m_execOutFalse"], zero[0])
     b_fait = G.go(G.e_out(zero[-1]), G.si(G.get(termine)))
+    b_besoin = G.go(b_fait["m_execOutFalse"], G.si(G.get(besoin)))
     # « consecutively between A and B » : B - A + 1 victoires au lieu des 2 années lues
     b_serie = G.go(b_d["m_execOutTrue"], G.si(G.get(serie)))
     annees = G.boucle(300)
@@ -402,12 +435,10 @@ def graphe_lecteur(cible, modeles):
     G.go(b_serie["m_execOutFalse"], c0)
     G.go(G.e_out(ajuste), c0)
     b0 = G.chaine(c0, G.si(c0["m_dataOutBoolean"]))
-    premier_cmp = None
     sortie = None
     for n in range(len(COMPETITIONS)):
         cn = G.compare(EGAL, G.get(cur), n)
-        if premier_cmp is None:
-            premier_cmp = cn
+        if sortie is None:
             G.suite(b0["m_execOutTrue"], G.set(jetons, 1), cn)
             G.go(b0["m_execOutFalse"], cn)
         else:
@@ -417,64 +448,84 @@ def graphe_lecteur(cible, modeles):
         sortie = bn["m_execOutFalse"]
     G.go(sortie, zero[0])
 
-    # ===== « quelle compétition ? » (ID) : le nom qui commence à Candidate, reconnu par son début =====
-    fin_id = G.set(cand, -1)
-    ID, sortie = None, None
+    # ===== le nom qui commence à Candidate, reconnu par son début (COMPETITIONS) =====
+    b_lc = G.go(b_besoin["m_execOutTrue"], G.chaine(G.set(besoin, False), G.si(G.get(longueur))))
+    sortie = None
     for n, (_comp, debuts, _nom) in enumerate(COMPETITIONS):
         for nom in debuts:
-            m = morceau(G.get(cand), G.plus(G.get(cand), len(nom)))
-            if ID is None:
-                ID = m
+            m = mc(len(nom))
+            if sortie is None:
+                G.suite(b_lc["m_execOutTrue"], G.set(pc, 0), m)
+                G.suite(b_lc["m_execOutFalse"], G.set(pc, G.get(cand)), m)
             else:
                 G.go(sortie, m)
             bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], nom)))
-            G.suite(bm["m_execOutTrue"], G.set(cur, n), fin_id)
+            G.suite(bm["m_execOutTrue"], G.set(cur, n), G.set(nnom, G.plus(G.get(nnom), 1)))
             sortie = bm["m_execOutFalse"]
-    G.suite(sortie, G.set(cur, -1), fin_id)
+    G.go(sortie, G.set(cur, -1))
 
     # ===== corps de la boucle : la lettre n° i =====
     b_fini = G.corps(lecture, G.si(G.get(fini)))
-    s1 = G.go(b_fini["m_execOutFalse"], morceau(i, G.plus(i, 1)))
+    b_lm = G.go(b_fini["m_execOutFalse"], G.si(G.get(longueur)))
+    s1 = mi(0, 1)
+    G.suite(b_lm["m_execOutTrue"], G.set(pi, 0), s1)
+    G.suite(b_lm["m_execOutFalse"], G.set(pi, i), s1)
     b_bout = G.chaine(s1, G.si(G.egal(s1["m_dataOutString"], FIN)))
-    G.go(b_bout["m_execOutTrue"], G.set(fini, True))
+    G.suite(b_bout["m_execOutTrue"], G.set(fini, True), G.ecrire(T, DIAG[2], G.moins(i, 1)))
     b_phrase = G.go(b_bout["m_execOutFalse"], G.si(G.get(phrase)))
-    # hors d'une phrase « won the » : on cherche « won the »
-    b_w = G.go(b_phrase["m_execOutFalse"], G.si(G.egal(s1["m_dataOutString"], "w")))
-    s8 = G.go(b_w["m_execOutTrue"], morceau(i, G.plus(i, 8)))
-    b_won = G.chaine(s8, G.si(G.egal(s8["m_dataOutString"], "won the ")))
-    G.suite(b_won["m_execOutTrue"], G.set(phrase, True), G.set(cand, G.plus(i, 8)))
-    # dans la phrase : le point la termine, sauf « 1. FC Köln », « 2. Bundesliga », « 3. Liga »
+    # hors d'une phrase de titres : « won the », « lifted the »… la commencent
+    sortie = b_phrase["m_execOutFalse"]
+    lettres = {}
+    for mot in DEBUTS:
+        lettres.setdefault(mot[0], []).append(mot)
+    for lettre, mots in lettres.items():
+        bl = G.go(sortie, G.si(G.egal(s1["m_dataOutString"], lettre)))
+        dedans = bl["m_execOutTrue"]
+        for mot in mots:
+            m = G.go(dedans, mi(0, len(mot)))
+            bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
+            # le « the » de « won the » est lu juste après par la règle « the » (le nom qui suit) : rien d'autre ici
+            G.suite(bm["m_execOutTrue"], G.set(phrase, True), G.set(nphr, G.plus(G.get(nphr), 1)))
+            dedans = bm["m_execOutFalse"]
+        sortie = bl["m_execOutFalse"]
+    # dans la phrase : fin de phrase = le point (sauf « 1. FC », « 2. Bundesliga », « 3. Liga ») ou FINS
+    fin_phrase = [G.set(phrase, False), G.set(besoin, False)]
+    G.chaine(*fin_phrase, D)
     b_point = G.go(b_phrase["m_execOutTrue"], G.si(G.egal(s1["m_dataOutString"], ".")))
-    s2 = G.go(b_point["m_execOutTrue"], morceau(G.plus(i, -2), i))
+    s2 = G.go(b_point["m_execOutTrue"], mi(-2, 2))
     ou1, ou2 = G.noeud("GeneralVisualFunction_OR"), G.noeud("GeneralVisualFunction_OR")
     G.src(ou1["m_dataInA"], G.egal(s2["m_dataOutString"], " 1"))
     G.src(ou1["m_dataInB"], G.egal(s2["m_dataOutString"], " 2"))
     G.src(ou2["m_dataInA"], ou1["m_dataOutBoolean"])
     G.src(ou2["m_dataInB"], G.egal(s2["m_dataOutString"], " 3"))
     b_abr = G.chaine(s2, ou1, ou2, G.si(ou2["m_dataOutBoolean"]))
-    G.suite(b_abr["m_execOutFalse"], G.set(phrase, False), G.set(cand, -1), D)
-    # « the » : un nouveau nom commence (la compétition d'avant est finie)
-    s5 = G.go(b_point["m_execOutFalse"], morceau(i, G.plus(i, 5)))
+    G.go(b_abr["m_execOutFalse"], fin_phrase[0])
+    # « the » : la compétition d'avant est finie, une autre commence juste après
+    s5 = G.go(b_point["m_execOutFalse"], mi(0, 5))
     G.go(b_abr["m_execOutTrue"], s5)
     b_the = G.chaine(s5, G.si(G.egal(s5["m_dataOutString"], " the ")))
-    G.suite(b_the["m_execOutTrue"], G.set(cand, G.plus(i, 5)), D)
-    c_cand = G.go(b_the["m_execOutFalse"], G.compare(SUPERIEUR, G.get(cand), -1))
-    b_cand = G.chaine(c_cand, G.si(c_cand["m_dataOutBoolean"]))
-    # un nom en cours : il finit à la virgule, « in », « and » ou « consecutively »
-    b_virg = G.go(b_cand["m_execOutTrue"], G.si(G.egal(s1["m_dataOutString"], ",")))
-    G.go(b_virg["m_execOutTrue"], ID)
-    s4 = G.go(b_virg["m_execOutFalse"], morceau(i, G.plus(i, 4)))
-    b_in = G.chaine(s4, G.si(G.egal(s4["m_dataOutString"], " in ")))
-    G.go(b_in["m_execOutTrue"], ID)
-    b_and = G.go(b_in["m_execOutFalse"], G.si(G.egal(s5["m_dataOutString"], " and ")))
-    G.go(b_and["m_execOutTrue"], ID)
-    s14 = G.go(b_and["m_execOutFalse"], morceau(i, G.plus(i, 14)))
-    b_cons = G.chaine(s14, G.si(G.egal(s14["m_dataOutString"], " consecutively")))
-    G.suite(b_cons["m_execOutTrue"], G.set(mode, 1), ID)
-    # pas de nom en cours, une compétition reconnue : ses années (« 2031 », « 1998 »…)
-    c_cur = G.go(b_cand["m_execOutFalse"], G.compare(SUPERIEUR, G.get(cur), -1))
+    G.suite(b_the["m_execOutTrue"], G.set(cand, G.plus(i, 5)), G.set(besoin, True), D)
+    # après une espace : fin de phrase (« finished runners-up »…), « consecutively », une année
+    b_sp = G.go(b_the["m_execOutFalse"], G.si(G.egal(s1["m_dataOutString"], " ")))
+    sortie = b_sp["m_execOutTrue"]
+    for mot in FINS:
+        m = G.go(sortie, mi(0, len(mot)))
+        bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
+        G.go(bm["m_execOutTrue"], fin_phrase[0])
+        sortie = bm["m_execOutFalse"]
+    c_cur = G.go(sortie, G.compare(SUPERIEUR, G.get(cur), -1))
     b_cur = G.chaine(c_cur, G.si(c_cur["m_dataOutBoolean"]))
-    s3 = G.go(b_cur["m_execOutTrue"], morceau(i, G.plus(i, 3)))
+    # « Premier League Manager of the Month »… : une récompense, pas la compétition -> annulée
+    sortie = b_cur["m_execOutTrue"]
+    for mot in ANNULE:
+        m = G.go(sortie, mi(0, len(mot)))
+        bm = G.chaine(m, G.si(G.egal(m["m_dataOutString"], mot)))
+        G.suite(bm["m_execOutTrue"], G.set(cur, -1), G.set(jetons, 0), G.set(mode, 0), G.set(serie, False))
+        sortie = bm["m_execOutFalse"]
+    s14 = G.go(sortie, mi(0, 14))
+    b_cons = G.chaine(s14, G.si(G.egal(s14["m_dataOutString"], " consecutively")))
+    G.go(b_cons["m_execOutTrue"], G.set(mode, 1))
+    s3 = G.go(b_cons["m_execOutFalse"], mi(0, 3))
     ou = G.noeud("GeneralVisualFunction_OR")
     G.src(ou["m_dataInA"], G.egal(s3["m_dataOutString"], " 20"))
     G.src(ou["m_dataInB"], G.egal(s3["m_dataOutString"], " 19"))
@@ -482,28 +533,29 @@ def graphe_lecteur(cible, modeles):
     cm1 = G.compare(EGAL, G.get(mode), 1)
     G.suite(b_an["m_execOutTrue"], G.set(jetons, G.plus(G.get(jetons), 1)), cm1)
     b_m1 = G.chaine(cm1, G.si(cm1["m_dataOutBoolean"]))
-    a1 = G.go(b_m1["m_execOutTrue"], morceau(G.plus(i, 1), G.plus(i, 5)))
+    a1 = G.go(b_m1["m_execOutTrue"], mi(1, 4))
     G.chaine(a1, G.set(y1, a1["m_dataOutString"]), G.set(mode, 2))
     cm2 = G.go(b_m1["m_execOutFalse"], G.compare(EGAL, G.get(mode), 2))
     b_m2 = G.chaine(cm2, G.si(cm2["m_dataOutBoolean"]))
-    a2 = G.go(b_m2["m_execOutTrue"], morceau(G.plus(i, 1), G.plus(i, 5)))
+    a2 = G.go(b_m2["m_execOutTrue"], mi(1, 4))
     G.chaine(a2, G.set(y2, a2["m_dataOutString"]), G.set(mode, 3), G.set(serie, True))
 
     # ===== après la boucle : dernière compétition, puis les résultats dans les variables du BindingSetter =====
     G.suite(G.e_out(lecture), G.set(termine, True), D)
-    sortie = b_fait["m_execOutTrue"]
+    sortie = G.e_out(G.go(b_fait["m_execOutTrue"], etape(5)))
     for n, (comp, _debuts, _nom) in enumerate(COMPETITIONS):
         cmax = G.go(sortie, G.compare(SUPERIEUR, G.get(compte[n]), VARIANTES))
         b_max = G.chaine(cmax, G.si(cmax["m_dataOutBoolean"]))
-        ecrit = G.ecrire(E["Target"], var_comp(comp), G.get(compte[n]))
+        ecrit = G.ecrire(T, var_comp(comp), G.get(compte[n]))
         G.suite(b_max["m_execOutTrue"], G.set(compte[n], VARIANTES), ecrit)
         G.go(b_max["m_execOutFalse"], ecrit)
         sortie = G.e_out(G.chaine(ecrit, G.set(total, G.plus(G.get(total), G.get(compte[n])))))
     ct = G.go(sortie, G.compare(SUPERIEUR, G.get(total), 0))
     b_t = G.chaine(ct, G.si(ct["m_dataOutBoolean"]))
-    G.go(b_t["m_execOutTrue"], G.ecrire(E["Target"], VAR_PORTE, 1))
-    G.go(b_t["m_execOutFalse"], G.ecrire(E["Target"], VAR_PORTE, 0))
-    G.go(b_incluse["m_execOutFalse"], G.ecrire(E["Target"], VAR_PORTE, 0))
+    suite = G.ecrire(T, DIAG[3], G.get(nphr))
+    G.chaine(suite, G.ecrire(T, DIAG[4], G.get(nnom)), etape(6))
+    G.go(G.e_out(G.go(b_t["m_execOutTrue"], G.ecrire(T, VAR_PORTE, 1))), suite)
+    G.go(G.e_out(G.go(b_t["m_execOutFalse"], G.ecrire(T, VAR_PORTE, 0))), suite)
     return G.g
 
 
@@ -633,7 +685,7 @@ class Pieces:
         r = self._copie(t, self.s_set, self.reglage, parent, nom)
         sd = t.sd(r)
         sd["ValueVariables"] = [{"m_name": v, "m_scopeValue": {"m_serializedData": "Int|0|"}}
-                                for v in [VAR_PORTE] + [var_comp(c) for c, _d, _n in COMPETITIONS]]
+                                for v in [VAR_PORTE] + [var_comp(c) for c, _d, _n in COMPETITIONS] + DIAG]
         sd["ReferenceVariables"] = []
         sd["ValueVariables_UxmlAttributeFlags"] = sd["ReferenceVariables_UxmlAttributeFlags"] = 1
         f = copy.deepcopy(self.s_set.sd(self.reglage)["BindFunction"][0])
@@ -675,6 +727,22 @@ def texte(t, modele, parent, valeur, classes, css):
     return n
 
 
+def diagnostic(t, ve, corps, parent):
+    """v3 : petite ligne grise « Lecture : étape · mode · lettres · phrases · noms » (variables DIAG)"""
+    ligne = boite(t, ve, parent, {"flex-direction": "row", "flex-wrap": "wrap", "margin-top": 6, "opacity": 0.6})
+    style = {"font-size": 11, "margin-top": 0, "margin-bottom": 0}
+    texte(t, corps, ligne, L("Lecture :", "Reading:"), ["body-sm-strong", "global-text-secondary"], style)
+    for k, var in enumerate(DIAG):
+        if k:
+            texte(t, corps, ligne, "·", ["body-sm-strong", "global-text-secondary"], style)
+        n = text_direct(t, corps, ligne, var)
+        for c in list(t.children(n)):
+            t.remove(c)
+        t.sd(n)["name"], t.sd(n)["name_UxmlAttributeFlags"] = "", 0
+        t.elem(n)["m_Classes"], t.elem(n)["m_RuleIndex"] = ["body-sm-strong", "global-text-secondary"], -1
+        t.styles.style(t, n, {**style, "margin-left": 4, "margin-right": 4})
+
+
 def tuile(t, P, ve, txt, parent, comp, nom):
     """interrupteur d'une compétition : variante 0 vide, variante k = k trophées empilés + « k » + nom"""
     sw = P.interrupteur(t, parent, var_comp(comp), f"{PREFIXE}-c{comp}")
@@ -712,6 +780,7 @@ def construire(modele, t):
     zero = boite(t, ve, porte, {"flex-shrink": 0})
     if sans:
         texte(t, corps, zero, sans, ["body-md", "global-text-secondary"], {"opacity": 0.8})
+        diagnostic(t, ve, corps, zero)
     carte = boite(t, ve, porte, {"flex-shrink": 0, "padding": 16, "border-radius": 12,
                                  "background-color": (*OR, 0.06), "border-top-width": 1, "border-bottom-width": 1,
                                  "border-left-width": 1, "border-right-width": 1, "border-color": (*OR, 0.22)})
